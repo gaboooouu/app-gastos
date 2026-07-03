@@ -3,6 +3,7 @@ import apiClient from '../api/axios';
 import toast from 'react-hot-toast';
 import Skeleton from '../components/Skeleton';
 import ItemHistoryModal from '../components/ItemHistoryModal';
+import ImportBudgetModal from '../components/ImportBudgetModal';
 
 const PALETTES = [
   { color: 'bg-blue-100/50', textColor: 'text-blue-700' },
@@ -37,6 +38,7 @@ export default function Budget() {
   const [pickerYear, setPickerYear] = useState(currentMonth.getFullYear());
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [historyItem, setHistoryItem] = useState(null);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
   const [formData, setFormData] = useState({
     id: null, concept: '', groupId: '', selectedCategoryIds: [], keyword: '', estimated: 0, real_manual: 0, status: 'Pendiente', notes: ''
@@ -262,7 +264,16 @@ export default function Budget() {
             <button onClick={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() + 1)))} className="hover:bg-white p-1 rounded-full text-slate-400 transition-colors"><span className="material-symbols-outlined text-sm">arrow_forward_ios</span></button>
           </div>
         </div>
-        <button onClick={() => openAddModal()} className="neu-button px-6 py-3 rounded-2xl bg-primary text-white font-black flex items-center gap-2 shadow-lg shadow-primary/30 border-none transition-transform hover:scale-105"><span className="material-symbols-outlined font-bold">add_task</span> Añadir Concepto</button>
+        <div className="flex items-center gap-3">
+          <button 
+            onClick={() => setIsImportModalOpen(true)} 
+            className="neu-button px-5 py-3 rounded-2xl text-emerald-600 hover:text-emerald-700 bg-white border border-slate-100 font-black flex items-center gap-2 transition-transform hover:scale-105"
+          >
+            <span className="material-symbols-outlined font-bold text-[20px]">auto_awesome</span>
+            <span>Importar con IA</span>
+          </button>
+          <button onClick={() => openAddModal()} className="neu-button px-6 py-3 rounded-2xl bg-primary text-white font-black flex items-center gap-2 shadow-lg shadow-primary/30 border-none transition-transform hover:scale-105"><span className="material-symbols-outlined font-bold">add_task</span> Añadir Concepto</button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -520,10 +531,16 @@ export default function Budget() {
              <h2 className="text-xl font-black text-slate-800 mb-2">No hay un presupuesto para {new Intl.DateTimeFormat('es-CL', { month: 'long' }).format(currentMonth)}</h2>
              <p className="text-slate-500 max-w-sm mx-auto">Puedes crear tu estructura desde cero o usar el botón de abajo para importar todo lo del mes anterior.</p>
            </div>
-           <button onClick={importPreviousMonth} className="px-8 py-4 bg-white/80 rounded-2xl font-black text-primary-dark shadow-xl hover:scale-105 transition-all flex items-center gap-3">
-             <span className="material-symbols-outlined">content_copy</span>
-             Importar del mes anterior
-           </button>
+           <div className="flex flex-col sm:flex-row gap-4">
+             <button onClick={() => setIsImportModalOpen(true)} className="px-8 py-4 bg-primary text-white rounded-2xl font-black shadow-xl hover:scale-105 transition-all flex items-center gap-3 border-none">
+               <span className="material-symbols-outlined">auto_awesome</span>
+               Importar con IA (Excel/Imagen)
+             </button>
+             <button onClick={importPreviousMonth} className="px-8 py-4 bg-white/80 rounded-2xl font-black text-primary-dark shadow-xl hover:scale-105 transition-all flex items-center gap-3 border-none">
+               <span className="material-symbols-outlined">content_copy</span>
+               Importar del mes anterior
+             </button>
+           </div>
         </div>
       )}
 
@@ -584,6 +601,13 @@ export default function Budget() {
         }}
         concept={historyItem?.concept}
         budgetGroupId={historyItem?.groupId}
+      />
+
+      <ImportBudgetModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        onSuccess={fetchData}
+        month={monthStr}
       />
     </div>
   );
