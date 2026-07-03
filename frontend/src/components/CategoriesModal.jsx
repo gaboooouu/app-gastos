@@ -39,7 +39,7 @@ const COLORS = [
   { id: 'bg-slate-200', text: 'text-slate-700' },
 ];
 
-export default function CategoriesModal({ isOpen, onClose, onSuccess }) {
+export default function CategoriesModal({ isOpen, onClose, onSuccess, zIndexClass = 'z-[60]' }) {
   const [name, setName] = useState('');
   const [selectedIcon, setSelectedIcon] = useState(ICONS[0].id);
   const [selectedColor, setSelectedColor] = useState(COLORS[0]);
@@ -76,7 +76,7 @@ export default function CategoriesModal({ isOpen, onClose, onSuccess }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+    <div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm`}>
       <div className="w-full max-w-md bg-[#F0F2F5] rounded-3xl p-8 relative">
         <button 
           onClick={onClose}

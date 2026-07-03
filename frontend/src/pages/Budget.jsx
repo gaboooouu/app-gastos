@@ -4,6 +4,8 @@ import toast from 'react-hot-toast';
 import Skeleton from '../components/Skeleton';
 import ItemHistoryModal from '../components/ItemHistoryModal';
 import ImportBudgetModal from '../components/ImportBudgetModal';
+import ManageGroupsModal from '../components/ManageGroupsModal';
+import CategoriesModal from '../components/CategoriesModal';
 
 const PALETTES = [
   { color: 'bg-blue-100/50', textColor: 'text-blue-700' },
@@ -39,6 +41,8 @@ export default function Budget() {
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [historyItem, setHistoryItem] = useState(null);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isManageGroupsOpen, setIsManageGroupsOpen] = useState(false);
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
 
   const [formData, setFormData] = useState({
     id: null, concept: '', groupId: '', selectedCategoryIds: [], keyword: '', estimated: 0, real_manual: 0, status: 'Pendiente', notes: ''
@@ -265,6 +269,13 @@ export default function Budget() {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          <button 
+            onClick={() => setIsManageGroupsOpen(true)} 
+            className="neu-button px-5 py-3 rounded-2xl text-slate-600 hover:text-slate-700 bg-white border border-slate-100 font-black flex items-center gap-2 transition-transform hover:scale-105"
+          >
+            <span className="material-symbols-outlined font-bold text-[20px]">folder_managed</span>
+            <span>Gestionar Grupos</span>
+          </button>
           <button 
             onClick={() => setIsImportModalOpen(true)} 
             className="neu-button px-5 py-3 rounded-2xl text-emerald-600 hover:text-emerald-700 bg-white border border-slate-100 font-black flex items-center gap-2 transition-transform hover:scale-105"
@@ -558,7 +569,41 @@ export default function Budget() {
                   <button type="button" onClick={() => setIsGroupModalOpen(true)} className="neu-button w-14 h-14 rounded-2xl flex items-center justify-center text-primary-dark hover:scale-105 transition-transform shrink-0"><span className="material-symbols-outlined">library_add</span></button>
                 </div>
               </div>
-              <div className="flex flex-col gap-1.5"><label className="text-[10px] uppercase font-black tracking-widest text-slate-400 ml-1">Vincular Categorías</label><div className="bg-white/50 p-4 rounded-2xl border border-slate-200/50 flex flex-wrap gap-2 max-h-32 overflow-y-auto">{realCategories.map(cat => ( <button key={cat.id} type="button" onClick={() => { const s = formData.selectedCategoryIds; setFormData({...formData, selectedCategoryIds: s.includes(cat.id) ? s.filter(id => id !== cat.id) : [...s, cat.id]}); }} className={`px-3 py-1.5 rounded-xl text-[9px] font-bold uppercase transition-all ${formData.selectedCategoryIds.includes(cat.id) ? 'bg-primary text-slate-900 border border-primary-dark/20' : 'bg-white text-slate-400 border border-transparent'}`}>{cat.name}</button> ))}</div></div>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex justify-between items-center ml-1">
+                  <label className="text-[10px] uppercase font-black tracking-widest text-slate-400">Vincular Categorías</label>
+                  <button 
+                    type="button" 
+                    onClick={() => setIsCategoryModalOpen(true)} 
+                    className="text-[10px] font-black uppercase text-emerald-600 hover:text-emerald-700 tracking-wider flex items-center gap-0.5 border-none bg-transparent cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[14px] font-bold">add</span>
+                    Crear Categoría
+                  </button>
+                </div>
+                <div className="bg-white/50 p-4 rounded-2xl border border-slate-200/50 flex flex-wrap gap-2 max-h-32 overflow-y-auto">
+                  {realCategories.map(cat => (
+                    <button 
+                      key={cat.id} 
+                      type="button" 
+                      onClick={() => {
+                        const s = formData.selectedCategoryIds;
+                        setFormData({
+                          ...formData,
+                          selectedCategoryIds: s.includes(cat.id) ? s.filter(id => id !== cat.id) : [...s, cat.id]
+                        });
+                      }} 
+                      className={`px-3 py-1.5 rounded-xl text-[9px] font-bold uppercase transition-all ${
+                        formData.selectedCategoryIds.includes(cat.id) 
+                          ? 'bg-primary text-slate-900 border border-primary-dark/20' 
+                          : 'bg-white text-slate-400 border border-transparent'
+                      }`}
+                    >
+                      {cat.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
               {formData.selectedCategoryIds.length > 0 ? (
                 <div className="flex flex-col gap-1.5 animate-in slide-in-from-top-2 duration-300"><label className="text-[10px] uppercase font-black tracking-widest font-black text-primary ml-1">Filtro por palabra clave (Opcional)</label><input value={formData.keyword} onChange={e => setFormData({...formData, keyword: e.target.value.toUpperCase()})} placeholder="Ej: DEPTO, LUZ..." className="neu-input w-full px-5 py-3.5 rounded-2xl text-primary-dark font-black outline-none border-2 border-primary/20" /><p className="text-[9px] text-slate-400 italic ml-1">Solo suma movimientos que contengan este texto.</p></div>
               ) : (
@@ -608,6 +653,19 @@ export default function Budget() {
         onClose={() => setIsImportModalOpen(false)}
         onSuccess={fetchData}
         month={monthStr}
+      />
+
+      <ManageGroupsModal
+        isOpen={isManageGroupsOpen}
+        onClose={() => setIsManageGroupsOpen(false)}
+        onSuccess={fetchData}
+      />
+
+      <CategoriesModal
+        isOpen={isCategoryModalOpen}
+        onClose={() => setIsCategoryModalOpen(false)}
+        onSuccess={fetchData}
+        zIndexClass="z-[120]"
       />
     </div>
   );

@@ -12,6 +12,7 @@ const upload = multer({
 });
 
 router.get('/', budgetController.getBudget);
+router.get('/groups', budgetController.getGroups);
 router.post('/groups', budgetController.upsertGroup);
 router.delete('/groups/:id', budgetController.deleteGroup);
 router.post('/items', budgetController.upsertItem);

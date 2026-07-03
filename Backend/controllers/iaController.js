@@ -479,7 +479,7 @@ REGLAS DE OPERACIÓN:
               } else {
                 const whereClause = { user_id: userId };
                 if (criterio_busqueda.descripcion) {
-                  whereClause.original_description = { [Op.like]: `%${criterio_busqueda.descripcion}%` };
+                  whereClause.original_description = { [Op.iLike]: `%${criterio_busqueda.descripcion}%` };
                 }
                 if (criterio_busqueda.monto) {
                   whereClause.amount = Math.abs(parseFloat(criterio_busqueda.monto));

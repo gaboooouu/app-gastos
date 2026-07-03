@@ -29,8 +29,8 @@ const calculateRealAmount = async (item, userId) => {
     if (item.keyword) {
       whereClause[Op.and].push({
         [Op.or]: [
-          { original_description: { [Op.like]: `%${item.keyword}%` } },
-          { custom_description: { [Op.like]: `%${item.keyword}%` } }
+          { original_description: { [Op.iLike]: `%${item.keyword}%` } },
+          { custom_description: { [Op.iLike]: `%${item.keyword}%` } }
         ]
       });
     }
@@ -289,5 +289,32 @@ exports.importPreviousMonth = async (req, res) => {
     await t.rollback();
     console.error(error);
     res.status(500).json({ error: 'Error al importar meses' });
+  }
+};
+
+// Obtener todos los grupos de presupuesto con el conteo de items asociados
+exports.getGroups = async (req, res) => {
+  try {
+    const groups = await BudgetGroup.findAll({
+      where: { user_id: req.user.id },
+      order: [['order', 'ASC']],
+      include: [{
+        model: BudgetItem,
+        as: 'items',
+        attributes: ['id']
+      }]
+    });
+
+    const result = groups.map(g => {
+      const plain = g.get({ plain: true });
+      plain.itemsCount = plain.items ? plain.items.length : 0;
+      delete plain.items;
+      return plain;
+    });
+
+    res.json(result);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Error al obtener los grupos' });
   }
 };
