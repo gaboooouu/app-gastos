@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import apiClient from '../api/axios';
 import { 
-  PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, ReferenceLine
+  PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer
 } from 'recharts';
 
 const COLORS = ['#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#8b5cf6', '#ef4444', '#10b981', '#3b82f6', '#f97316', '#64748b'];
@@ -72,17 +72,19 @@ export default function Reports() {
     }
 
     return transactions.filter(t => {
-      const txDate = new Date(t.date);
+      if (!t.date) return false;
+      const datePart = typeof t.date === 'string' ? t.date.split('T')[0] : new Date(t.date).toISOString().split('T')[0];
+      const txDate = new Date(datePart + 'T00:00:00');
       return txDate >= start && txDate <= end;
     });
   }, [transactions, dateFilter, startDate, endDate]);
 
-  // 1. GASTOS POR CATEGORÍA
+  // 1. GASTOS POR CATEGORÍA (excluyendo padres divididos para no contar doble)
   const expensesByCategory = useMemo(() => {
-    const expenses = filteredTransactions.filter(t => t.type === 'gasto');
+    const expenses = filteredTransactions.filter(t => !t.is_split && t.type === 'gasto');
     const grouped = expenses.reduce((acc, current) => {
       const catName = current.category?.name || 'General';
-      acc[catName] = (acc[catName] || 0) + Math.abs(current.amount);
+      acc[catName] = (acc[catName] || 0) + Math.abs(parseFloat(current.amount) || 0);
       return acc;
     }, {});
     
@@ -92,9 +94,9 @@ export default function Reports() {
     })).sort((a, b) => b.value - a.value); // Ordenar de mayor a menor
   }, [filteredTransactions]);
 
-  // 2. CUENTAS MÁS USADAS (Por cantidad de transacciones)
+  // 2. CUENTAS MÁS USADAS (Por cantidad de transacciones, excluyendo hijas de split)
   const mostUsedAccounts = useMemo(() => {
-    const grouped = filteredTransactions.reduce((acc, current) => {
+    const grouped = filteredTransactions.filter(t => !t.parent_id).reduce((acc, current) => {
       const accName = current.account?.name || 'Indefinido';
       acc[accName] = (acc[accName] || 0) + 1;
       return acc;
@@ -111,13 +113,14 @@ export default function Reports() {
     })).sort((a, b) => b.cantidad - a.cantidad);
   }, [filteredTransactions, accounts]);
 
-  // 3. INGRESOS VS GASTOS GENERAL (Resumen)
+  // 3. INGRESOS VS GASTOS GENERAL (Resumen, excluyendo padres divididos)
   const incomeVsExpensesCount = useMemo(() => {
     let income = 0;
     let expense = 0;
-    filteredTransactions.forEach(t => {
-      if (t.type === 'ingreso') income += t.amount;
-      if (t.type === 'gasto') expense += Math.abs(t.amount);
+    filteredTransactions.filter(t => !t.is_split).forEach(t => {
+      const val = Math.abs(parseFloat(t.amount) || 0);
+      if (t.type === 'ingreso') income += val;
+      if (t.type === 'gasto') expense += val;
     });
     return [
       { name: 'Ingresos', valor: income, fill: '#14b8a6' }, // Teal

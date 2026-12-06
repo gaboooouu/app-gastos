@@ -479,7 +479,11 @@ REGLAS DE OPERACIÓN:
               } else {
                 const whereClause = { user_id: userId };
                 if (criterio_busqueda.descripcion) {
-                  whereClause.original_description = { [Op.iLike]: `%${criterio_busqueda.descripcion}%` };
+                  const descLower = criterio_busqueda.descripcion.toLowerCase();
+                  whereClause[Op.or] = [
+                    sequelize.where(sequelize.fn('LOWER', sequelize.col('original_description')), { [Op.like]: `%${descLower}%` }),
+                    sequelize.where(sequelize.fn('LOWER', sequelize.col('custom_description')), { [Op.like]: `%${descLower}%` })
+                  ];
                 }
                 if (criterio_busqueda.monto) {
                   whereClause.amount = Math.abs(parseFloat(criterio_busqueda.monto));
@@ -525,19 +529,22 @@ REGLAS DE OPERACIÓN:
               }
             }
 
-            const oldBalanceOffset = tx.type === 'gasto' ? parseFloat(tx.amount) : -parseFloat(tx.amount);
-            oldAccount.balance = parseFloat(oldAccount.balance) + oldBalanceOffset;
-
             const newAmount = modificaciones.monto !== undefined ? Math.abs(parseFloat(modificaciones.monto)) : parseFloat(tx.amount);
-            const newBalanceOffset = tx.type === 'gasto' ? -newAmount : newAmount;
 
-            if (oldAccount.id !== newAccount.id) {
-              await oldAccount.save({ transaction: t });
-              newAccount.balance = parseFloat(newAccount.balance) + newBalanceOffset;
-              await newAccount.save({ transaction: t });
-            } else {
-              oldAccount.balance = parseFloat(oldAccount.balance) + newBalanceOffset;
-              await oldAccount.save({ transaction: t });
+            if (!tx.parent_id) {
+              const oldBalanceOffset = tx.type === 'gasto' ? parseFloat(tx.amount) : -parseFloat(tx.amount);
+              oldAccount.balance = parseFloat(oldAccount.balance) + oldBalanceOffset;
+
+              const newBalanceOffset = tx.type === 'gasto' ? -newAmount : newAmount;
+
+              if (oldAccount.id !== newAccount.id) {
+                await oldAccount.save({ transaction: t });
+                newAccount.balance = parseFloat(newAccount.balance) + newBalanceOffset;
+                await newAccount.save({ transaction: t });
+              } else {
+                oldAccount.balance = parseFloat(oldAccount.balance) + newBalanceOffset;
+                await oldAccount.save({ transaction: t });
+              }
             }
 
             if (modificaciones.categoria) {
@@ -680,11 +687,11 @@ const getHistory = async (req, res) => {
     const userId = req.user.id;
     const dbMessages = await AiChatMessage.findAll({
       where: { user_id: userId },
-      order: [['createdAt', 'ASC']],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
       limit: 50
     });
 
-    const messages = dbMessages.map(msg => ({
+    const messages = dbMessages.reverse().map(msg => ({
       id: msg.id.toString(),
       sender: msg.sender,
       text: msg.text,

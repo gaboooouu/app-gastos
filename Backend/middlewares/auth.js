@@ -1,6 +1,12 @@
-const jwt = require('jsonwebtoken');
+  const jwt = require('jsonwebtoken');
 const { User } = require('../models');
 
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+  throw new Error('FATAL: JWT_SECRET debe estar definido en producción.');
+}
+if (!process.env.JWT_SECRET) {
+  console.warn('⚠️ JWT_SECRET no definido en .env; usando secreto temporal de desarrollo.');
+}
 const JWT_SECRET = process.env.JWT_SECRET || 'finvue_secret_key_2026';
 
 function authenticateToken(req, res, next) {
@@ -14,7 +20,7 @@ function authenticateToken(req, res, next) {
 
   jwt.verify(token, JWT_SECRET, (err, user) => {
     if (err) {
-      return res.status(403).json({ error: 'Token inválido o expirado.' });
+      return res.status(401).json({ error: 'Token inválido o expirado.' });
     }
     req.user = user; // Guarda el payload: { id, email }
     next();

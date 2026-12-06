@@ -32,8 +32,9 @@ const Transaction = sequelize.define('Transaction', {
     allowNull: false,
   },
   source: {
-    type: DataTypes.ENUM('fintoc', 'manual', 'notification'),
+    type: DataTypes.STRING,
     allowNull: false,
+    defaultValue: 'manual',
   },
   budget_month: {
     type: DataTypes.STRING, // Format 'YYYY-MM'
@@ -52,7 +53,7 @@ const Transaction = sequelize.define('Transaction', {
   },
   user_id: {
     type: DataTypes.INTEGER,
-    allowNull: true, // Permitir nulo temporalmente si viene de Fintoc sin vincular cuenta aún
+    allowNull: true,
   }
 }, {
   timestamps: true,

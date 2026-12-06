@@ -18,12 +18,8 @@ const HELP_SECTIONS = [
     icon: 'account_balance',
     content: [
       {
-        subtitle: 'Cuentas Automáticas (Fintoc)',
-        text: 'Son cuentas vinculadas directamente a tu banco. FinVue se conecta de forma segura para leer tu saldo real y descargar tus movimientos cada vez que abres la app. No necesitas mover un dedo para mantenerlas al día. "Los saldos se actualizan en ciertas horas del día, no en tiempo real, al igual que las transacciones automáticas"'
-      },
-      {
-        subtitle: 'Cuentas Manuales (Flexibles)',
-        text: 'Diseñadas para todo lo que no está en el banco: efectivo en tu billetera, ahorros físicos o cuentas en instituciones no soportadas. A diferencia de las automáticas, tú tienes el control total para ajustar el saldo manualmente según sea necesario.'
+        subtitle: 'Cuentas y Saldos',
+        text: 'Crea todas las cuentas que necesites para organizar tu dinero: cuentas bancarias, tarjetas de débito, efectivo en tu billetera o ahorros. Puedes editar su nombre o ajustar su saldo en cualquier momento.'
       },
       {
         subtitle: 'Saldo Global',
@@ -37,12 +33,8 @@ const HELP_SECTIONS = [
     icon: 'receipt_long',
     content: [
       {
-        subtitle: 'Movimientos Automáticos',
-        text: 'Vienen directo de tu banco. Por seguridad e integridad de los datos, su monto está "bloqueado" (no se pueden alterar), pero puedes personalizar completamente su descripción, categoría y fecha (ya que a veces el banco no registra la fecha correcta) si asi lo deseas. Esta edición no afecta tus datos bancarios, solo la forma en que se muestran en la app.'
-      },
-      {
-        subtitle: 'Movimientos Manuales (Creación Libre)',
-        text: 'Ideales para gastos en efectivo, préstamos a amigos o cualquier flujo de dinero fuera del sistema bancario. Estos movimientos son 100% editables: puedes cambiar el monto, la fecha, la cuenta de origen y la categoría en cualquier momento.'
+        subtitle: 'Registro de Movimientos',
+        text: 'Registra tus gastos e ingresos manualmente o pídele al Asistente Financiero IA (por texto o voz) que los anote por ti. Todos los movimientos son 100% editables: puedes cambiar el monto, la fecha, la cuenta, la descripción y la categoría en cualquier momento, y los saldos de tus cuentas se recalcularán automáticamente.'
       },
       {
         subtitle: 'Poder de Edición',
@@ -72,8 +64,8 @@ const HELP_SECTIONS = [
         text: '¡Olvida marcar manual! FinVue es inteligente: cuando el gasto real de un ítem iguala o supera el monto estimado, la app lo marca automáticamente como "Pagado" y lo resalta en verde. Esto te da una confirmación visual inmediata de tus obligaciones cumplidas.'
       },
       {
-        subtitle: 'Importar Estructura',
-        text: 'Al comenzar un nuevo mes, usa la función "Importar del mes anterior". Esto arrastra todos tus grupos, conceptos, palabras clave y categorías vinculadas, permitiéndote planificar tu mes en menos de 10 segundos.'
+        subtitle: 'Importar Estructura o Planillas con IA',
+        text: 'Al comenzar un nuevo mes, usa "Importar del mes anterior" para arrastrar grupos, conceptos, notas, palabras clave y categorías en segundos. También puedes usar "Importar con IA" para subir un archivo Excel, CSV o una imagen de tu presupuesto actual.'
       },
       {
         subtitle: 'Evolución y Gráficos',
@@ -99,8 +91,8 @@ const HELP_SECTIONS = [
         text: 'Cuando pagues algo con billetes físicos, cuando alguien te pague una deuda en mano, o cuando quieras proyectar un gasto que aún no aparece en tu banco pero ya realizaste.'
       },
       {
-        subtitle: '¿Qué significa el estado en Naranjo en el presupuesto?',
-        text: 'Significa "Sobre-estimado" o Exceso de Gasto. Aparece cuando tu gasto real ha superado considerablemente lo que habías planificado, invitándote a revisar tus hábitos en esa categoría específica.'
+        subtitle: '¿Qué significa el monto en Rojo en el presupuesto?',
+        text: 'Significa que has superado el monto estimado para ese concepto. FinVue resalta en rojo el monto real cuando excede lo planificado, invitándote a revisar tus hábitos en esa categoría específica.'
       }
     ]
   }
@@ -214,7 +206,7 @@ export default function Info() {
           )}
         </div>
 
-        {/* Banner IA Preparación */}
+        {/* Banner IA Disponible */}
         {!searchTerm && (
           <div className="mt-8 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-[3rem] p-10 text-white relative overflow-hidden shadow-2xl shadow-indigo-200">
             <div className="relative z-10 max-w-md">
@@ -222,12 +214,19 @@ export default function Info() {
                 <span className="bg-white/20 p-2 rounded-xl backdrop-blur-md">
                   <span className="material-symbols-outlined text-white">auto_awesome</span>
                 </span>
-                <span className="text-[10px] font-black uppercase tracking-widest text-indigo-100">Próximamente</span>
+                <span className="text-[10px] font-black uppercase tracking-widest text-indigo-100">Disponible Ahora</span>
               </div>
               <h3 className="text-2xl font-black mb-3">FinVue Intelligence</h3>
-              <p className="text-indigo-50 leading-relaxed text-sm font-medium">
-                Estamos entrenando a una Inteligencia Artificial con toda esta información para que pronto puedas resolver cualquier duda a través de un chat en tiempo real.
+              <p className="text-indigo-50 leading-relaxed text-sm font-medium mb-6">
+                Ya puedes hablar con nuestro Asistente Financiero por texto o voz para registrar gastos, modificar movimientos, crear categorías e importar presupuestos desde planillas o imágenes.
               </p>
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new Event('open-ai-chat'))}
+                className="bg-white text-indigo-600 font-black text-xs uppercase tracking-wider px-5 py-3 rounded-2xl shadow-lg hover:bg-indigo-50 transition-colors cursor-pointer"
+              >
+                Abrir Asistente IA
+              </button>
             </div>
             <div className="absolute -right-10 -bottom-10 opacity-10">
               <span className="material-symbols-outlined text-[200px] rotate-12">smart_toy</span>

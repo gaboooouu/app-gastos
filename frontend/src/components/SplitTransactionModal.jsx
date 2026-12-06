@@ -82,7 +82,7 @@ export default function SplitTransactionModal({ isOpen, onClose, transaction, ca
   const loadHistory = async () => {
     setIsLoadingHistory(true);
     try {
-      const res = await apiClient.get(`/transactions/history/splits?description=${transaction.original_description}`);
+      const res = await apiClient.get(`/transactions/history/splits?description=${encodeURIComponent(transaction.original_description || '')}`);
       if (res.data && res.data.length > 0) {
         setSplits(res.data.map(h => ({
           amount: Math.abs(h.amount),

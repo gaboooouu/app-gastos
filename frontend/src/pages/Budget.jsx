@@ -23,7 +23,10 @@ const MONTHS_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'S
 export default function Budget() {
   const [budgetData, setBudgetData] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [currentMonth, setCurrentMonth] = useState(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
   
   // Convertir a formato YYYY-MM para la API
   const monthStr = `${currentMonth.getFullYear()}-${(currentMonth.getMonth() + 1).toString().padStart(2, '0')}`;
@@ -174,20 +177,28 @@ export default function Budget() {
     }
   };
 
-  const moveGroup = async (idx, dir) => {
-    const newData = [...budgetData];
-    const target = idx + dir;
-    if (target < 0 || target >= newData.length) return;
-    
-    // Intercambiar orden en frontend
-    const currentGroup = newData[idx];
-    const targetGroup = newData[target];
-    
+  const visibleGroups = (budgetData || []).filter(g => g.items && g.items.length > 0);
+
+  const moveGroup = async (visibleIdx, dir) => {
+    const targetVisibleIdx = visibleIdx + dir;
+    if (targetVisibleIdx < 0 || targetVisibleIdx >= visibleGroups.length) return;
+
+    const currentGroup = visibleGroups[visibleIdx];
+    const targetGroup = visibleGroups[targetVisibleIdx];
+    const idxA = budgetData.findIndex(g => g.id === currentGroup.id);
+    const idxB = budgetData.findIndex(g => g.id === targetGroup.id);
+    if (idxA === -1 || idxB === -1) return;
+
+    const reordered = [...budgetData];
+    [reordered[idxA], reordered[idxB]] = [reordered[idxB], reordered[idxA]];
+
     try {
-      await Promise.all([
-        apiClient.post('/budget/groups', { id: currentGroup.id, order: target }),
-        apiClient.post('/budget/groups', { id: targetGroup.id, order: idx })
-      ]);
+      const updates = reordered
+        .map((g, newOrder) => ({ group: g, newOrder }))
+        .filter(({ group, newOrder }) => group.order !== newOrder)
+        .map(({ group, newOrder }) => apiClient.post('/budget/groups', { id: group.id, order: newOrder }));
+
+      await Promise.all(updates);
       fetchData();
     } catch (error) {
       toast.error('Error al reordenar');
@@ -212,7 +223,7 @@ export default function Budget() {
         <div>
           <h1 className="text-3xl font-black text-slate-800 tracking-tight">Presupuesto Mensual</h1>
           <div className="flex items-center gap-3 mt-1 bg-slate-100/50 p-1.5 rounded-full w-fit relative">
-            <button onClick={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() - 1)))} className="hover:bg-white p-1 rounded-full text-slate-400 transition-colors"><span className="material-symbols-outlined text-sm">arrow_back_ios</span></button>
+            <button onClick={() => setCurrentMonth(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))} className="hover:bg-white p-1 rounded-full text-slate-400 transition-colors"><span className="material-symbols-outlined text-sm">arrow_back_ios</span></button>
             <div className="relative">
               <button 
                 onClick={() => {
@@ -265,7 +276,7 @@ export default function Budget() {
                 </>
               )}
             </div>
-            <button onClick={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() + 1)))} className="hover:bg-white p-1 rounded-full text-slate-400 transition-colors"><span className="material-symbols-outlined text-sm">arrow_forward_ios</span></button>
+            <button onClick={() => setCurrentMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))} className="hover:bg-white p-1 rounded-full text-slate-400 transition-colors"><span className="material-symbols-outlined text-sm">arrow_forward_ios</span></button>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -325,7 +336,7 @@ export default function Budget() {
                     </tr>
                   ))
                 ) : (
-                  budgetData.map((group, idx) => group.items.length > 0 && (
+                  visibleGroups.map((group, visibleIdx) => (
                   <React.Fragment key={group.id}>
                     <tr className="bg-slate-100/80 border-b-2 border-slate-200 sticky top-[47px] z-20 backdrop-blur-sm shadow-sm">
                       <td colSpan="4" className="px-6 py-2">
@@ -333,8 +344,8 @@ export default function Budget() {
                       </td>
                       <td className="px-6 py-2">
                          <div className="flex items-center justify-center gap-2">
-                            <button onClick={() => moveGroup(idx, -1)} className="text-slate-300 hover:text-primary"><span className="material-symbols-outlined text-xl">expand_less</span></button>
-                            <button onClick={() => moveGroup(idx, 1)} className="text-slate-300 hover:text-primary"><span className="material-symbols-outlined text-xl">expand_more</span></button>
+                            <button onClick={() => moveGroup(visibleIdx, -1)} className="text-slate-300 hover:text-primary"><span className="material-symbols-outlined text-xl">expand_less</span></button>
+                            <button onClick={() => moveGroup(visibleIdx, 1)} className="text-slate-300 hover:text-primary"><span className="material-symbols-outlined text-xl">expand_more</span></button>
                             <button onClick={() => openAddModal(group.id)} className="text-slate-300 hover:text-primary ml-1"><span className="material-symbols-outlined text-xl">add_circle</span></button>
                          </div>
                       </td>
@@ -433,7 +444,7 @@ export default function Budget() {
                                 {commentingItem?.item.id === item.id && (
                                   <div 
                                     className={`absolute right-0 w-72 bg-[#F0F2F5] rounded-3xl p-5 shadow-2xl z-[50] border border-white animate-in fade-in duration-200 ${
-                                      idx >= budgetData.filter(g => g.items.length > 0).length - 1
+                                      visibleIdx >= visibleGroups.length - 1
                                         ? 'bottom-full mb-2 slide-in-from-bottom-2' 
                                         : 'top-full mt-2 slide-in-from-top-2'
                                     }`}

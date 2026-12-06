@@ -111,23 +111,23 @@ export default function EditCategoryModal({ isOpen, onClose, category, onSuccess
 
           <div className="flex flex-col gap-2">
             <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Tipo de Gasto (Presupuesto)</label>
-            <div className="bg-slate-200/50 p-1.5 rounded-xl flex">
+            <div className="bg-slate-200/50 p-1.5 rounded-xl flex gap-1">
               <button
                 type="button"
                 onClick={() => setBudgetType('fijo')}
-                className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-1 ${
+                className={`flex-1 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1 ${
                   budgetType === 'fijo' 
                     ? 'bg-white text-slate-800 shadow-sm' 
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
                 <span className="material-symbols-outlined text-sm">lock</span>
-                Fijo (Necesario)
+                Fijo
               </button>
               <button
                 type="button"
                 onClick={() => setBudgetType('libre')}
-                className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-1 ${
+                className={`flex-1 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1 ${
                   budgetType === 'libre' 
                     ? 'bg-primary-dark text-white shadow-sm' 
                     : 'text-slate-500 hover:text-slate-700'
@@ -135,6 +135,18 @@ export default function EditCategoryModal({ isOpen, onClose, category, onSuccess
               >
                 <span className="material-symbols-outlined text-sm">celebration</span>
                 Libre (Ocio)
+              </button>
+              <button
+                type="button"
+                onClick={() => setBudgetType('ahorro')}
+                className={`flex-1 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1 ${
+                  budgetType === 'ahorro' 
+                    ? 'bg-pink-500 text-white shadow-sm' 
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                <span className="material-symbols-outlined text-sm">savings</span>
+                Ahorro
               </button>
             </div>
           </div>

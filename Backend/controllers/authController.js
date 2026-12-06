@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { User, Category, BudgetGroup, Account, Transaction, Setting, sequelize } = require('../models');
+const { User, Category, BudgetGroup, Account, Transaction, Setting, AiChatMessage, sequelize } = require('../models');
 const { JWT_SECRET } = require('../middlewares/auth');
 
 // POST /api/auth/register
@@ -45,14 +45,14 @@ const register = async (req, res) => {
 
     // Seeding inicial de Categorías para este usuario
     const defaultCategories = [
-      { name: 'Supermercado', icon: 'shopping_cart', color: 'bg-emerald-100 text-emerald-600', budget_type: 'libre', user_id: newUser.id },
-      { name: 'Entretenimiento', icon: 'sports_esports', color: 'bg-purple-100 text-purple-600', budget_type: 'libre', user_id: newUser.id },
-      { name: 'Sueldo / Ingreso', icon: 'payments', color: 'bg-yellow-100 text-yellow-600', budget_type: 'libre', user_id: newUser.id },
-      { name: 'Servicios Básicos', icon: 'electrical_services', color: 'bg-amber-100 text-amber-600', budget_type: 'fijo', user_id: newUser.id },
-      { name: 'Hogar / Arriendo', icon: 'home', color: 'bg-blue-100 text-blue-600', budget_type: 'fijo', user_id: newUser.id },
-      { name: 'Transporte', icon: 'directions_car', color: 'bg-cyan-100 text-cyan-600', budget_type: 'libre', user_id: newUser.id },
-      { name: 'Ahorro / Inversiones', icon: 'savings', color: 'bg-pink-100 text-pink-600', budget_type: 'ahorro', user_id: newUser.id },
-      { name: 'Otros Gastos', icon: 'more_horiz', color: 'bg-slate-100 text-slate-600', budget_type: 'libre', user_id: newUser.id }
+      { name: 'Supermercado', icon: 'FaShoppingBag', color: 'bg-emerald-100 text-emerald-600', budget_type: 'libre', user_id: newUser.id },
+      { name: 'Entretenimiento', icon: 'FaGamepad', color: 'bg-purple-100 text-purple-600', budget_type: 'libre', user_id: newUser.id },
+      { name: 'Sueldo / Ingreso', icon: 'FaGift', color: 'bg-yellow-100 text-yellow-600', budget_type: 'libre', user_id: newUser.id },
+      { name: 'Servicios Básicos', icon: 'FaWifi', color: 'bg-amber-100 text-amber-600', budget_type: 'fijo', user_id: newUser.id },
+      { name: 'Hogar / Arriendo', icon: 'FaHome', color: 'bg-blue-100 text-blue-600', budget_type: 'fijo', user_id: newUser.id },
+      { name: 'Transporte', icon: 'FaCar', color: 'bg-cyan-100 text-cyan-600', budget_type: 'libre', user_id: newUser.id },
+      { name: 'Ahorro / Inversiones', icon: 'FaHeartbeat', color: 'bg-pink-100 text-pink-600', budget_type: 'ahorro', user_id: newUser.id },
+      { name: 'Otros Gastos', icon: 'FaCoffee', color: 'bg-slate-100 text-slate-600', budget_type: 'libre', user_id: newUser.id }
     ];
     await Category.bulkCreate(defaultCategories);
 
@@ -153,6 +153,7 @@ const deleteAccount = async (req, res) => {
     await Category.destroy({ where: { user_id: userId }, transaction: t });
     await BudgetGroup.destroy({ where: { user_id: userId }, transaction: t });
     await Setting.destroy({ where: { user_id: userId }, transaction: t });
+    await AiChatMessage.destroy({ where: { user_id: userId }, transaction: t });
     await User.destroy({ where: { id: userId }, transaction: t });
     
     await t.commit();

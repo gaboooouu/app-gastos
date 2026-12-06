@@ -130,37 +130,114 @@ const createTransaction = async (req, res) => {
 
 // PUT /api/transactions/:id
 const updateTransaction = async (req, res) => {
+  const t = await sequelize.transaction();
   try {
     const { id } = req.params;
-    const { custom_description, category_id, amount, date, type, account_id } = req.body;
+    const { custom_description, category_id, amount, date, type, account_id, budget_month } = req.body;
 
     const transaction = await Transaction.findOne({
-      where: { id, user_id: req.user.id }
+      where: { id, user_id: req.user.id },
+      transaction: t
     });
-    
+
     if (!transaction) {
-      return res.status(404).json({ error: 'Transaction not found or unauthorized' });
+      await t.rollback();
+      return res.status(404).json({ error: 'Movimiento no encontrado o no autorizado' });
     }
 
-    // Si es fintoc, se omiten monto, tipo, fecha, account
-    const isManual = transaction.source === 'manual';
+    const oldAmount = Math.abs(parseFloat(transaction.amount));
+    const newAmount = amount !== undefined ? Math.abs(parseFloat(amount)) : oldAmount;
+    const oldType = transaction.type;
+    const newType = type !== undefined ? type : oldType;
+    const newAccountId = account_id !== undefined ? parseInt(account_id, 10) : transaction.account_id;
+
+    if (transaction.is_split && amount !== undefined && Math.abs(newAmount - oldAmount) > 0.01) {
+      await t.rollback();
+      return res.status(400).json({ error: 'No puedes modificar el monto de un movimiento dividido directamente. Edita sus divisiones.' });
+    }
+
+    let targetAccount = null;
+    if (newAccountId !== transaction.account_id) {
+      targetAccount = await Account.findOne({
+        where: { id: newAccountId, user_id: req.user.id },
+        transaction: t
+      });
+      if (!targetAccount) {
+        await t.rollback();
+        return res.status(404).json({ error: 'La cuenta de destino no existe o no pertenece al usuario' });
+      }
+    }
+
+    // Ajustar saldos solo si NO es hija de un split (las hijas no afectan el saldo)
+    if (!transaction.parent_id) {
+      const oldRevert = oldType === 'ingreso' ? -oldAmount : oldAmount;
+      const newEffect = newType === 'ingreso' ? newAmount : -newAmount;
+
+      if (newAccountId === transaction.account_id) {
+        const netDiff = oldRevert + newEffect;
+        if (netDiff !== 0) {
+          const account = await Account.findOne({
+            where: { id: transaction.account_id, user_id: req.user.id },
+            transaction: t
+          });
+          if (account) {
+            await account.update({ balance: parseFloat(account.balance) + netDiff }, { transaction: t });
+          }
+        }
+      } else {
+        const oldAccount = await Account.findOne({
+          where: { id: transaction.account_id, user_id: req.user.id },
+          transaction: t
+        });
+        if (oldAccount) {
+          await oldAccount.update({ balance: parseFloat(oldAccount.balance) + oldRevert }, { transaction: t });
+        }
+        if (targetAccount) {
+          await targetAccount.update({ balance: parseFloat(targetAccount.balance) + newEffect }, { transaction: t });
+        }
+      }
+    }
+
+    const updatedDate = date !== undefined ? date : transaction.date;
 
     await transaction.update({
       custom_description: custom_description !== undefined ? custom_description : transaction.custom_description,
       category_id: category_id !== undefined ? category_id : transaction.category_id,
-      budget_month: req.body.budget_month !== undefined ? req.body.budget_month : transaction.budget_month,
-      amount: (isManual && amount !== undefined) ? amount : transaction.amount,
-      date: (date !== undefined) ? date : transaction.date, 
-      type: (isManual && type !== undefined) ? type : transaction.type,
-      account_id: (isManual && account_id !== undefined) ? account_id : transaction.account_id,
+      budget_month: budget_month !== undefined ? budget_month : transaction.budget_month,
+      amount: newAmount,
+      date: updatedDate,
+      type: newType,
+      account_id: newAccountId,
+    }, { transaction: t });
+
+    // Si es un padre dividido, propagar cuenta, fecha y tipo a las hijas
+    if (transaction.is_split) {
+      await Transaction.update(
+        {
+          account_id: newAccountId,
+          date: updatedDate,
+          type: newType
+        },
+        {
+          where: { parent_id: transaction.id, user_id: req.user.id },
+          transaction: t
+        }
+      );
+    }
+
+    await t.commit();
+
+    const updatedWithRelations = await Transaction.findByPk(transaction.id, {
+      include: [{ model: Account, as: 'account', attributes: ['name', 'type', 'currency'] }, { model: Category, as: 'category' }]
     });
 
     checkAndNotifySpending(req.user.id);
 
-    res.json(transaction);
+    res.json(updatedWithRelations);
   } catch (error) {
+    await t.rollback();
     console.error('Error updating transaction:', error);
-    res.status(500).json({ error: 'Error updating transaction' });
+    res.status(500).json({ error: 'Error al actualizar el movimiento' });
   }
 };
 
@@ -173,45 +250,66 @@ const deleteTransaction = async (req, res) => {
       where: { id, user_id: req.user.id },
       transaction: t
     });
-    
+
     if (!transaction) {
       await t.rollback();
-      return res.status(404).json({ error: 'Transaction not found or unauthorized' });
+      return res.status(404).json({ error: 'Movimiento no encontrado o no autorizado' });
     }
 
-    if (transaction.source !== 'manual') {
-      await t.rollback();
-      return res.status(400).json({ error: 'Cannot delete Fintoc generated transactions' });
-    }
+    if (transaction.parent_id) {
+      // Hija de split: no altera el saldo de la cuenta
+      const parentId = transaction.parent_id;
+      await transaction.destroy({ transaction: t });
 
-    const account = await Account.findOne({
-      where: { id: transaction.account_id, user_id: req.user.id },
-      transaction: t
-    });
-    
-    if (account) {
-      const amountVal = parseFloat(transaction.amount);
-      let newBalance = parseFloat(account.balance);
-      
-      if (transaction.type === 'ingreso') {
-        newBalance -= amountVal;
-      } else if (transaction.type === 'gasto') {
-        newBalance += Math.abs(amountVal);
+      const remainingChildren = await Transaction.count({
+        where: { parent_id: parentId, user_id: req.user.id },
+        transaction: t
+      });
+      if (remainingChildren === 0) {
+        await Transaction.update(
+          { is_split: false },
+          { where: { id: parentId, user_id: req.user.id }, transaction: t }
+        );
       }
-      
-      await account.update({ balance: newBalance }, { transaction: t });
+    } else {
+      // Movimiento normal o padre de split: revertir saldo y limpiar hijas si existieran
+      const account = await Account.findOne({
+        where: { id: transaction.account_id, user_id: req.user.id },
+        transaction: t
+      });
+
+      if (account) {
+        const amountVal = parseFloat(transaction.amount);
+        let newBalance = parseFloat(account.balance);
+
+        if (transaction.type === 'ingreso') {
+          newBalance -= amountVal;
+        } else if (transaction.type === 'gasto') {
+          newBalance += Math.abs(amountVal);
+        }
+
+        await account.update({ balance: newBalance }, { transaction: t });
+      }
+
+      if (transaction.is_split) {
+        await Transaction.destroy({
+          where: { parent_id: transaction.id, user_id: req.user.id },
+          transaction: t
+        });
+      }
+
+      await transaction.destroy({ transaction: t });
     }
 
-    await transaction.destroy({ transaction: t });
     await t.commit();
 
     checkAndNotifySpending(req.user.id);
 
-    res.json({ message: 'Transaction deleted successfully' });
+    res.json({ message: 'Movimiento eliminado correctamente' });
   } catch (error) {
     await t.rollback();
     console.error('Error deleting transaction:', error);
-    res.status(500).json({ error: 'Error deleting transaction' });
+    res.status(500).json({ error: 'Error al eliminar el movimiento' });
   }
 };
 

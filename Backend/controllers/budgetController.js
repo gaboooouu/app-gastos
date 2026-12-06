@@ -6,14 +6,17 @@ const calculateRealAmount = async (item, userId) => {
   let realAmount = 0;
   if (item.categories && item.categories.length > 0) {
     const categoryIds = item.categories.map(c => c.id);
+    const [year, monthNum] = item.month.split('-').map(Number);
+    const startOfMonth = new Date(Date.UTC(year, monthNum - 1, 1, 0, 0, 0, 0));
+    const endOfMonth = new Date(Date.UTC(year, monthNum, 0, 23, 59, 59, 999));
+
     const monthFilter = {
       [Op.or]: [
         { budget_month: item.month },
         {
           [Op.and]: [
             { budget_month: { [Op.or]: [null, ''] } },
-            { date: { [Op.gte]: `${item.month}-01` } },
-            { date: { [Op.lte]: `${item.month}-31` } }
+            { date: { [Op.between]: [startOfMonth, endOfMonth] } }
           ]
         }
       ]
@@ -27,16 +30,28 @@ const calculateRealAmount = async (item, userId) => {
     };
 
     if (item.keyword) {
+      const kw = item.keyword.toLowerCase();
       whereClause[Op.and].push({
         [Op.or]: [
-          { original_description: { [Op.iLike]: `%${item.keyword}%` } },
-          { custom_description: { [Op.iLike]: `%${item.keyword}%` } }
+          sequelize.where(sequelize.fn('LOWER', sequelize.col('original_description')), { [Op.like]: `%${kw}%` }),
+          sequelize.where(sequelize.fn('LOWER', sequelize.col('custom_description')), { [Op.like]: `%${kw}%` })
         ]
       });
     }
 
-    const sum = await Transaction.sum('amount', { where: whereClause });
-    realAmount = Math.abs(sum || 0);
+    const matchedTransactions = await Transaction.findAll({
+      attributes: ['amount', 'type'],
+      where: whereClause
+    });
+
+    let totalGastos = 0;
+    let totalIngresos = 0;
+    for (const tx of matchedTransactions) {
+      const val = Math.abs(parseFloat(tx.amount) || 0);
+      if (tx.type === 'ingreso') totalIngresos += val;
+      else totalGastos += val;
+    }
+    realAmount = totalGastos > 0 ? Math.max(0, totalGastos - totalIngresos) : totalIngresos;
   } else {
     realAmount = item.real_manual || 0;
   }
@@ -267,7 +282,31 @@ exports.importPreviousMonth = async (req, res) => {
       transaction: t
     });
 
+    const existingItems = await BudgetItem.findAll({
+      where: { month: currentMonth },
+      include: [{
+        model: BudgetGroup,
+        as: 'group',
+        where: { user_id: req.user.id },
+        attributes: ['id']
+      }],
+      transaction: t
+    });
+
+    const existingKeys = new Set(
+      existingItems.map(it => `${it.budget_group_id}|${(it.concept || '').trim().toLowerCase()}`)
+    );
+
+    let importedCount = 0;
+    let skippedCount = 0;
+
     for (const item of prevItems) {
+      const key = `${item.budget_group_id}|${(item.concept || '').trim().toLowerCase()}`;
+      if (existingKeys.has(key)) {
+        skippedCount++;
+        continue;
+      }
+
       const newItem = await BudgetItem.create({
         concept: item.concept,
         estimated: item.estimated,
@@ -275,16 +314,19 @@ exports.importPreviousMonth = async (req, res) => {
         status: 'Pendiente',
         month: currentMonth,
         keyword: item.keyword,
+        notes: item.notes,
         budget_group_id: item.budget_group_id
       }, { transaction: t });
 
       if (item.categories && item.categories.length > 0) {
         await newItem.setCategories(item.categories.map(c => c.id), { transaction: t });
       }
+      existingKeys.add(key);
+      importedCount++;
     }
 
     await t.commit();
-    res.json({ success: true });
+    res.json({ success: true, importedCount, skippedCount });
   } catch (error) {
     await t.rollback();
     console.error(error);

@@ -19,13 +19,13 @@ export const AuthProvider = ({ children }) => {
           setUser(response.data);
           localStorage.setItem('user', JSON.stringify(response.data));
 
-          // Sincronizar configuraciones locales
+          // Sincronizar configuraciones locales (sin guardar el PIN en localStorage)
           const settingsRes = await apiClient.get('/settings');
           let isPinLockActive = false;
           if (settingsRes.data) {
             isPinLockActive = settingsRes.data.pin_lock_enabled === 'true';
             localStorage.setItem('pin_lock_enabled', settingsRes.data.pin_lock_enabled || 'false');
-            localStorage.setItem('pin_lock_code', settingsRes.data.pin_lock_code || '2101');
+            localStorage.removeItem('pin_lock_code');
             localStorage.setItem('weeklyFreeLimit', settingsRes.data.weekly_free_limit || '50000');
           }
 
@@ -59,12 +59,12 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('user', JSON.stringify(userData));
     localStorage.setItem('login_timestamp', Date.now().toString());
 
-    // Sincronizar configuraciones inmediatamente al hacer login
+    // Sincronizar configuraciones inmediatamente al hacer login (sin guardar el PIN en localStorage)
     try {
       const settingsRes = await apiClient.get('/settings');
       if (settingsRes.data) {
         localStorage.setItem('pin_lock_enabled', settingsRes.data.pin_lock_enabled || 'false');
-        localStorage.setItem('pin_lock_code', settingsRes.data.pin_lock_code || '2101');
+        localStorage.removeItem('pin_lock_code');
         localStorage.setItem('weeklyFreeLimit', settingsRes.data.weekly_free_limit || '50000');
       }
     } catch (e) {

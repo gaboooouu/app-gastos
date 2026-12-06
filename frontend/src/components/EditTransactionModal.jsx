@@ -51,9 +51,6 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, acc
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Filtrar solo las cuentas manuales (para el caso en que se pueda editar la cuenta)
-  const manualAccounts = accounts.filter(acc => acc.type === 'manual');
-
   useEffect(() => {
     if (isOpen) {
       // Cargar categorías al abrir el modal (y cuando categoryUpdateHash cambie)
@@ -78,24 +75,20 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, acc
 
   if (!isOpen || !transaction) return null;
 
-  const isFintoc = transaction.source === 'fintoc';
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!description.trim()) {
       toast.error('La descripción es obligatoria.');
       return;
     }
-    
-    if (!isFintoc) {
-      if (!accountId) {
-        toast.error('Debes seleccionar una cuenta manual.');
-        return;
-      }
-      if (!amount || parseFloat(amount) <= 0) {
-        toast.error('Ingresa un monto válido mayor a 0.');
-        return;
-      }
+
+    if (!accountId) {
+      toast.error('Debes seleccionar una cuenta.');
+      return;
+    }
+    if (!amount || parseFloat(amount) <= 0) {
+      toast.error('Ingresa un monto válido mayor a 0.');
+      return;
     }
 
     setLoading(true);
@@ -104,15 +97,11 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, acc
         custom_description: description.trim(),
         category_id: categoryId ? parseInt(categoryId) : null,
         budget_month: budgetMonth || null,
+        date: date,
+        account_id: parseInt(accountId),
+        amount: parseFloat(amount),
+        type: type,
       };
-
-      payload.date = date; // Siempre permitir actualizar la fecha
-
-      if (!isFintoc) {
-        payload.account_id = parseInt(accountId);
-        payload.amount = parseFloat(amount);
-        payload.type = type;
-      }
 
       await apiClient.put(`/transactions/${transaction.id}`, payload);
       
@@ -154,67 +143,65 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, acc
           <span className="material-symbols-outlined">close</span>
         </button>
 
-        <h2 className="text-2xl font-black text-slate-800 mb-6 tracking-tight">Editar Movimiento {isFintoc && <span className="text-sm bg-green-100 text-green-700 px-2 py-1 rounded ml-2 font-bold uppercase tracking-widest align-middle">Automático</span>}</h2>
+        <h2 className="text-2xl font-black text-slate-800 mb-6 tracking-tight">Editar Movimiento</h2>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           
-          {/* Tipo de Movimiento (Solo manual) */}
-          {!isFintoc && (
-            <div className="bg-slate-200/50 p-1.5 rounded-xl flex mb-2">
-              <button
-                type="button"
-                onClick={() => setType('gasto')}
-                className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all ${
-                  type === 'gasto' 
-                    ? 'bg-red-500 text-white shadow-sm' 
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                Gasto (-)
-              </button>
-              <button
-                type="button"
-                onClick={() => setType('ingreso')}
-                className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all ${
-                  type === 'ingreso' 
-                    ? 'bg-primary-dark text-white shadow-sm' 
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                Ingreso (+)
-              </button>
-            </div>
-          )}
+          {/* Tipo de Movimiento */}
+          <div className="bg-slate-200/50 p-1.5 rounded-xl flex mb-2">
+            <button
+              type="button"
+              onClick={() => setType('gasto')}
+              className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all ${
+                type === 'gasto' 
+                  ? 'bg-red-500 text-white shadow-sm' 
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              Gasto (-)
+            </button>
+            <button
+              type="button"
+              onClick={() => setType('ingreso')}
+              className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all ${
+                type === 'ingreso' 
+                  ? 'bg-primary-dark text-white shadow-sm' 
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              Ingreso (+)
+            </button>
+          </div>
 
-          {/* Cuenta (Solo manual) */}
-          {!isFintoc && (
-            <div className="flex flex-col gap-2">
-              <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Cuenta (Solo Manuales)</label>
-              <select 
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-                className="neu-input w-full p-[10px] rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white"
-              >
-                {manualAccounts.map(acc => (
-                  <option key={acc.id} value={acc.id}>{acc.name} - {new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(acc.balance || 0)}</option>
-                ))}
-              </select>
-            </div>
-          )}
+          {/* Cuenta */}
+          <div className="flex flex-col gap-2">
+            <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Cuenta</label>
+            <select 
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+              className="neu-input w-full p-[10px] rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white"
+            >
+              {accounts.map(acc => (
+                <option key={acc.id} value={acc.id}>{acc.name} - {new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(acc.balance || 0)}</option>
+              ))}
+            </select>
+          </div>
 
-          {/* Monto (Solo manual) */}
-          {!isFintoc && (
-            <div className="flex flex-col gap-2">
-              <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Monto</label>
-              <input 
-                type="number" 
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="neu-input w-full p-[10px] rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/50"
-                placeholder="Ej. 15000"
-              />
-            </div>
-          )}
+          {/* Monto */}
+          <div className="flex flex-col gap-2">
+            <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Monto</label>
+            <input 
+              type="number" 
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              disabled={transaction.is_split}
+              className={`neu-input w-full p-[10px] rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/50 ${transaction.is_split ? 'opacity-60 cursor-not-allowed' : ''}`}
+              placeholder="Ej. 15000"
+            />
+            {transaction.is_split && (
+              <p className="text-[11px] text-slate-500 font-medium">El monto de un movimiento dividido se edita desde sus divisiones.</p>
+            )}
+          </div>
 
           {/* Variables siempre editables (Descripción y Categoría) */}
           <div className="flex flex-col gap-2">
@@ -364,22 +351,20 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, acc
 
 
           <div className="flex gap-4 mt-4">
-            {!isFintoc && (
-              <button
-                type="button"
-                onClick={handleDelete}
-                disabled={loading}
-                className="neu-button p-4 rounded-xl font-bold flex items-center justify-center gap-2 text-red-500 hover:text-red-700 bg-red-50/50 hover:bg-red-100 transition-colors w-1/4 shrink-0"
-                title="Eliminar Movimiento"
-              >
-                <span className="material-symbols-outlined text-lg">delete</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={loading}
+              className="neu-button p-4 rounded-xl font-bold flex items-center justify-center gap-2 text-red-500 hover:text-red-700 bg-red-50/50 hover:bg-red-100 transition-colors w-1/4 shrink-0"
+              title="Eliminar Movimiento"
+            >
+              <span className="material-symbols-outlined text-lg">delete</span>
+            </button>
             <button 
               type="submit" 
               disabled={loading}
               className={`neu-button flex-1 p-4 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors ${
-                 isFintoc || type === 'ingreso' ? 'bg-primary hover:bg-primary-dark text-slate-900 shadow-primary/20' : 'bg-red-500 hover:bg-red-600 text-white shadow-red-500/20 shadow-lg'
+                 type === 'ingreso' ? 'bg-primary hover:bg-primary-dark text-slate-900 shadow-primary/20' : 'bg-red-500 hover:bg-red-600 text-white shadow-red-500/20 shadow-lg'
               }`}
             >
               {loading ? (

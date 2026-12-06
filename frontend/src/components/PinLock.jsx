@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
+import apiClient from '../api/axios';
 
 const PinLock = ({ children }) => {
   const [pin, setPin] = useState('');
   const [isLocked, setIsLocked] = useState(true);
   const [error, setError] = useState(false);
+  const [verifying, setVerifying] = useState(false);
 
   const isPinEnabled = localStorage.getItem('pin_lock_enabled') === 'true';
-  const correctPin = localStorage.getItem('pin_lock_code') || '2101';
 
   // Verificar si el PIN está activado o ya fue ingresado en esta sesión
   useEffect(() => {
@@ -22,11 +23,12 @@ const PinLock = ({ children }) => {
     if (!isLocked) return;
 
     const handleKeyDown = (e) => {
+      if (verifying) return;
       // Números 0-9
       if (/^[0-9]$/.test(e.key)) {
         handleNumberClick(e.key);
       }
-      
+
       // Borrar (Backspace)
       if (e.key === 'Backspace') {
         handleClear();
@@ -35,29 +37,42 @@ const PinLock = ({ children }) => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isLocked, pin, error]);
+  }, [isLocked, pin, error, verifying]);
 
-  const handleNumberClick = (num) => {
-    if (pin.length < 4) {
-      const newPin = pin + num;
-      setPin(newPin);
-      setError(false);
+  const handleNumberClick = async (num) => {
+    if (verifying || pin.length >= 4) return;
 
-      if (newPin.length === 4) {
-        if (newPin === correctPin) {
+    const newPin = pin + num;
+    setPin(newPin);
+    setError(false);
+
+    if (newPin.length === 4) {
+      setVerifying(true);
+      try {
+        const res = await apiClient.post('/settings/verify-pin', { pin: newPin });
+        if (res.data?.valid) {
           sessionStorage.setItem('isAppUnlocked', 'true');
-          setTimeout(() => setIsLocked(false), 300);
+          setIsLocked(false);
+        } else if (res.data?.noPinConfigured) {
+          localStorage.setItem('pin_lock_enabled', 'false');
+          sessionStorage.setItem('isAppUnlocked', 'true');
+          setIsLocked(false);
         } else {
-          setTimeout(() => {
-            setError(true);
-            setPin('');
-          }, 300);
+          setError(true);
+          setPin('');
         }
+      } catch (err) {
+        console.error('Error verificando PIN:', err);
+        setError(true);
+        setPin('');
+      } finally {
+        setVerifying(false);
       }
     }
   };
 
   const handleClear = () => {
+    if (verifying) return;
     setPin('');
     setError(false);
   };

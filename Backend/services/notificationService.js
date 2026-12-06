@@ -41,10 +41,11 @@ const checkAndNotifySpending = async (userId) => {
     };
     const currentWeekId = getWeekNumber(startOfWeek);
 
-    // Obtener transacciones del usuario con categoría budget_type === 'libre'
+    // Obtener transacciones del usuario con categoría budget_type === 'libre' (sin contar padres divididos)
     const transactions = await Transaction.findAll({
       where: {
         user_id: userId,
+        is_split: false,
         date: {
           [Op.between]: [startOfWeek, endOfWeek]
         }

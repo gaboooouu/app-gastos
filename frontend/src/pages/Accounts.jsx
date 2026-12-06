@@ -39,10 +39,12 @@ export default function Accounts() {
   }, []);
 
   const handleDeleteAccount = async (id) => {
-    if (!confirm('⚠ ¡ATENCIÓN! ¿Estás seguro de eliminar esta cuenta? Esta acción es irreversible y ELIMINARÁ PERMANENTEMENTE todas las transacciones asociadas a ella. ¿Deseas continuar?')) return;
+    if (!confirm('⚠️ ¡ATENCIÓN! ¿Estás seguro de eliminar esta cuenta? Esta acción es irreversible y ELIMINARÁ PERMANENTEMENTE todas las transacciones asociadas a ella.')) return;
+    if (!confirm('Confirmación final: ¿Deseas eliminar definitivamente la cuenta y todos sus movimientos?')) return;
     try {
       await apiClient.delete(`/accounts/${id}`);
       toast.success('Cuenta eliminada');
+      window.dispatchEvent(new Event('transaction-updated'));
       fetchData();
     } catch (error) {
       console.error(error);
@@ -163,7 +165,7 @@ export default function Accounts() {
             <span className="material-symbols-outlined text-primary-dark">add</span>
           </div>
           <span className="text-sm font-bold text-slate-500 group-hover:text-primary-dark transition-colors">
-            Vincular o Añadir Cuenta
+            Añadir Cuenta
           </span>
         </button>
       </div>

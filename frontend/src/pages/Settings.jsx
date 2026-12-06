@@ -18,6 +18,7 @@ export default function Settings() {
   const [emailEnabled, setEmailEnabled] = useState(false);
   const [pinEnabled, setPinEnabled] = useState(false);
   const [pinCode, setPinCode] = useState('');
+  const [hasPin, setHasPin] = useState(false);
   const [loadingDeleteAccount, setLoadingDeleteAccount] = useState(false);
 
   const { logout } = useAuth();
@@ -37,7 +38,7 @@ export default function Settings() {
         if (res.data.notification_email) setNotiEmail(res.data.notification_email);
         if (res.data.email_notifications_enabled) setEmailEnabled(res.data.email_notifications_enabled === 'true');
         if (res.data.pin_lock_enabled) setPinEnabled(res.data.pin_lock_enabled === 'true');
-        if (res.data.pin_lock_code) setPinCode(res.data.pin_lock_code);
+        if (res.data.has_pin) setHasPin(res.data.has_pin === 'true');
       }
     } catch (error) {
       console.error('Error fetching settings:', error);
@@ -49,23 +50,35 @@ export default function Settings() {
   const handleSaveSettings = async (e) => {
     e.preventDefault();
 
-    if (pinEnabled && (!pinCode || pinCode.length !== 4)) {
+    if (pinEnabled && !hasPin && pinCode.length !== 4) {
+      toast.error('El código PIN debe tener exactamente 4 dígitos.');
+      return;
+    }
+    if (pinEnabled && pinCode.length > 0 && pinCode.length !== 4) {
       toast.error('El código PIN debe tener exactamente 4 dígitos.');
       return;
     }
 
     setSavingSettings(true);
     try {
-      await apiClient.post('/settings', {
+      const payload = {
         weekly_free_limit: weeklyLimit,
         notification_email: notiEmail,
         email_notifications_enabled: String(emailEnabled),
         pin_lock_enabled: String(pinEnabled),
-        pin_lock_code: pinCode
-      });
+      };
+      if (pinCode.length === 4) {
+        payload.pin_lock_code = pinCode;
+      }
+
+      await apiClient.post('/settings', payload);
       localStorage.setItem('weeklyFreeLimit', weeklyLimit);
       localStorage.setItem('pin_lock_enabled', String(pinEnabled));
-      localStorage.setItem('pin_lock_code', pinCode);
+      localStorage.removeItem('pin_lock_code');
+      if (pinCode.length === 4) {
+        setHasPin(true);
+        setPinCode('');
+      }
       toast.success('Configuración guardada correctamente');
     } catch (error) {
       console.error(error);
@@ -253,9 +266,9 @@ export default function Settings() {
                       const val = e.target.value.replace(/[^0-9]/g, '');
                       setPinCode(val);
                     }}
-                    className="neu-input w-48 p-4 rounded-xl text-center text-slate-700 font-bold text-lg focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
-                    placeholder="Ej: 1234"
-                    required={pinEnabled}
+                    className="neu-input w-64 p-4 rounded-xl text-center text-slate-700 font-bold text-lg focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
+                    placeholder={hasPin ? '•••• (dejar vacío para mantener)' : 'Ej: 1234'}
+                    required={pinEnabled && !hasPin}
                   />
                 </div>
               )}

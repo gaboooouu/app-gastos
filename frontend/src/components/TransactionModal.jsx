@@ -57,9 +57,6 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Filtrar solo las cuentas manuales
-  const manualAccounts = accounts.filter(acc => acc.type === 'manual');
-
   useEffect(() => {
     if (isOpen) {
       // Cargar categorías al abrir el modal (y cuando categoryUpdateHash cambie)
@@ -67,20 +64,19 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
         .then(res => setCategories(res.data))
         .catch(err => console.error('Error fetching categories:', err));
       
-      // Intentar preseleccionar la primera cuenta manual si no hay una seleccionada
-      if (!accountId && manualAccounts.length > 0) {
-        setAccountId(manualAccounts[0].id.toString());
+      // Preseleccionar la primera cuenta si no hay una seleccionada
+      if (!accountId && accounts.length > 0) {
+        setAccountId(accounts[0].id.toString());
       }
     }
   }, [isOpen, accounts, categoryUpdateHash]);
 
-  // Si se cierra o no hay cuentas manuales? El render dejará que el usuario vea un mensaje
   if (!isOpen) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!accountId) {
-      toast.error('Debes seleccionar una cuenta manual.');
+      toast.error('Debes seleccionar una cuenta.');
       return;
     }
     if (!amount || parseFloat(amount) <= 0) {
@@ -156,21 +152,21 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
           </button>
         </div>
 
-        {manualAccounts.length === 0 ? (
+        {accounts.length === 0 ? (
           <div className="text-center p-6 bg-orange-100 text-orange-800 rounded-xl mb-6 font-medium text-sm">
-            No tienes cuentas manuales registradas. Para registrar gastos manualmente, primero debes Añadir una Cuenta Manual en el Dashboard.
+            No tienes cuentas registradas. Para registrar movimientos, primero debes añadir una cuenta en el Dashboard o en Mis Cuentas.
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             
             <div className="flex flex-col gap-2">
-              <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Cuenta (Solo Manuales)</label>
+              <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Cuenta</label>
               <select 
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
                 className="neu-input w-full p-[10px] rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white"
               >
-                {manualAccounts.map(acc => (
+                {accounts.map(acc => (
                   <option key={acc.id} value={acc.id}>{acc.name} - {new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(acc.balance || 0)}</option>
                 ))}
               </select>

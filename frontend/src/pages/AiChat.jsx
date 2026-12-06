@@ -3,6 +3,21 @@ import toast from 'react-hot-toast';
 import apiClient from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 
+// Renderizado seguro de negritas (**texto**) y cursivas (*texto*) sin HTML crudo
+const renderFormattedText = (text) => {
+  if (!text || typeof text !== 'string') return text;
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={idx} className="font-bold">{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return <em key={idx} className="italic">{part.slice(1, -1)}</em>;
+    }
+    return part;
+  });
+};
+
 export default function AiChat() {
   const { user } = useAuth();
   const [messages, setMessages] = useState([]);
@@ -326,7 +341,7 @@ export default function AiChat() {
                     : 'bg-white text-slate-700 rounded-tl-none border border-slate-100 shadow-sm shadow-slate-200/30'
                   }`}
               >
-                {msg.text}
+                {renderFormattedText(msg.text)}
                 <div
                   className={`text-[8px] mt-1.5 font-bold uppercase tracking-wider text-right ${isUser ? 'text-slate-700/60' : 'text-slate-400'
                     }`}

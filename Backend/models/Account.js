@@ -19,20 +19,16 @@ const Account = sequelize.define('Account', {
   currency: {
     type: DataTypes.STRING,
     allowNull: false,
-    defaultValue: 'CLP', // Asumiremos peso chileno u otra moneda que maneje Fintoc
+    defaultValue: 'CLP',
   },
   type: {
-    type: DataTypes.ENUM('manual', 'fintoc'),
+    type: DataTypes.STRING,
     allowNull: false,
     defaultValue: 'manual',
   },
-  fintoc_link_id: {
-    type: DataTypes.STRING,
-    allowNull: true,
-  },
   user_id: {
     type: DataTypes.INTEGER,
-    allowNull: true, // Permitir nulo temporalmente por condiciones de carrera en Fintoc
+    allowNull: true,
   }
 }, {
   timestamps: true,

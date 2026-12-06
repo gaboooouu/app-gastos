@@ -100,7 +100,11 @@ export default function CategoryListModal({ isOpen, onClose, onOpenNewCategory, 
                   <div>
                     <p className="font-bold text-slate-800">{cat.name}</p>
                     <p className="text-xs text-slate-400 font-medium">
-                      {cat.budget_type === 'libre' ? 'Tipo: Libre (Ocio)' : 'Tipo: Necesario (Fijo)'}
+                      {cat.budget_type === 'libre'
+                        ? 'Tipo: Libre (Ocio)'
+                        : cat.budget_type === 'ahorro'
+                          ? 'Tipo: Ahorro / Inversión'
+                          : 'Tipo: Necesario (Fijo)'}
                     </p>
                   </div>
                 </div>

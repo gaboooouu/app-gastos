@@ -143,6 +143,15 @@ export default function Transactions() {
     });
   }, [transactions, searchTerm, filterType, filterAccount, filterCategory, startDate, endDate]);
 
+  const parentTransactionsCount = useMemo(
+    () => transactions.filter(t => !t.parent_id).length,
+    [transactions]
+  );
+
+  useEffect(() => {
+    setVisibleCount(15);
+  }, [searchTerm, filterType, filterAccount, filterCategory, startDate, endDate]);
+
   const visibleTransactions = filteredTransactions.slice(0, visibleCount);
 
   const totalBalance = accounts.reduce((acc, curr) => acc + Number(curr.balance || 0), 0);
@@ -156,7 +165,7 @@ export default function Transactions() {
             Historial de Transacciones
           </h1>
           <p className="text-slate-500 font-medium tracking-tight">
-            {filteredTransactions.length !== transactions.length
+            {filteredTransactions.length !== parentTransactionsCount
               ? `Viendo ${filteredTransactions.length} movimientos que coinciden con tus filtros.`
               : "Gestiona y revisa todos tus movimientos bancarios."}
           </p>

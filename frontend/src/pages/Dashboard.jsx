@@ -119,16 +119,12 @@ export default function Dashboard() {
   };
 
   const handleDeleteAccount = async (id) => {
-    const hasTransactions = transactions.some(t => t.account_id === id);
-    if (hasTransactions) {
-      toast.error('No se puede eliminar la cuenta porque tiene movimientos asociados.');
-      return;
-    }
-
-    if (!confirm('¿Estás seguro de eliminar esta cuenta? Se perderán sus registros.')) return;
+    if (!confirm('⚠️ ¡ATENCIÓN! ¿Estás seguro de eliminar esta cuenta? Esta acción es irreversible y ELIMINARÁ PERMANENTEMENTE todas las transacciones asociadas a ella.')) return;
+    if (!confirm('Confirmación final: ¿Deseas eliminar definitivamente la cuenta y todos sus movimientos?')) return;
     try {
       await apiClient.delete(`/accounts/${id}`);
       toast.success('Cuenta eliminada');
+      window.dispatchEvent(new Event('transaction-updated'));
       fetchData();
     } catch (error) {
       console.error(error);
@@ -151,26 +147,23 @@ export default function Dashboard() {
   // Lógica de Presupuesto Semanal Libre
   const { spentThisWeek, percentage, progressColor } = useMemo(() => {
     const now = new Date();
-    // Obtener el lunes de la semana actual
+    // Obtener el lunes de la semana actual sin mutar now
     const day = now.getDay();
     const diff = now.getDate() - day + (day === 0 ? -6 : 1);
-    const startOfWeek = new Date(now.setDate(diff));
-    startOfWeek.setHours(0, 0, 0, 0);
+    const startOfWeek = new Date(now.getFullYear(), now.getMonth(), diff, 0, 0, 0, 0);
 
     const endOfWeek = new Date(startOfWeek);
     endOfWeek.setDate(endOfWeek.getDate() + 6);
     endOfWeek.setHours(23, 59, 59, 999);
 
     const spent = transactions.reduce((sum, t) => {
+      // Excluir padres divididos para no contar doble
+      if (t.is_split) return sum;
+
       // Filtrar por categoría 'libre' y de la semana actual
       if (t.category?.budget_type === 'libre') {
-        let tDateStr = t.date.split('T')[0];
-        let tDate = new Date(tDateStr + 'T00:00:00');
-
-        // AJUSTE FINTOC: Restar 1 día si viene de cuenta automática
-        if (t.source === 'fintoc') {
-          tDate.setDate(tDate.getDate() - 1);
-        }
+        const tDateStr = t.date.split('T')[0];
+        const tDate = new Date(tDateStr + 'T00:00:00');
 
         if (tDate >= startOfWeek && tDate <= endOfWeek) {
           const amountVal = Math.abs(parseFloat(t.amount));
@@ -326,12 +319,9 @@ export default function Dashboard() {
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-lg bg-white shadow-sm flex items-center justify-center shrink-0">
                         <span className="material-symbols-outlined text-primary-dark">
-                          {acc.type === 'fintoc' ? 'account_balance' : 'account_balance_wallet'}
+                          account_balance_wallet
                         </span>
                       </div>
-                      {acc.type === 'fintoc' && (
-                        <span className="px-2 py-1 bg-green-100 text-green-700 text-[10px] font-black uppercase tracking-widest rounded-md">Automática</span>
-                      )}
                     </div>
 
                     {/* Dropdown Menu Toggle */}
@@ -346,19 +336,17 @@ export default function Dashboard() {
                       {/* Dropdown Box */}
                       {activeDropdown === acc.id && (
                         <div className="absolute right-0 top-full mt-2 w-36 bg-white rounded-xl shadow-lg shadow-slate-200/50 border border-slate-100 py-2 z-20 flex flex-col">
-                          {acc.type === 'manual' && (
-                            <button
-                              onClick={() => {
-                                setAccountToEdit(acc);
-                                setIsEditModalOpen(true);
-                                setActiveDropdown(null);
-                              }}
-                              className="text-left px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50 hover:text-primary-dark flex items-center gap-2"
-                            >
-                              <span className="material-symbols-outlined text-[18px]">edit</span>
-                              Editar
-                            </button>
-                          )}
+                          <button
+                            onClick={() => {
+                              setAccountToEdit(acc);
+                              setIsEditModalOpen(true);
+                              setActiveDropdown(null);
+                            }}
+                            className="text-left px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50 hover:text-primary-dark flex items-center gap-2"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">edit</span>
+                            Editar
+                          </button>
                           <button
                             onClick={() => {
                               handleDeleteAccount(acc.id);
@@ -390,7 +378,7 @@ export default function Dashboard() {
                 <span className="material-symbols-outlined text-primary-dark">add</span>
               </div>
               <span className="text-sm font-bold text-slate-500 group-hover:text-primary-dark transition-colors">
-                Vincular o Añadir Cuenta
+                Añadir Cuenta
               </span>
             </button>
           </div>
@@ -412,13 +400,9 @@ export default function Dashboard() {
                 <Skeleton className="h-20 rounded-2xl" />
               </>
             ) : (
-              [...transactions].sort((a, b) => {
+              transactions.filter(t => !t.parent_id).sort((a, b) => {
                 const dateA = new Date(a.date.split('T')[0] + 'T00:00:00');
                 const dateB = new Date(b.date.split('T')[0] + 'T00:00:00');
-
-                // Ajuste visual para el sort si es fintoc
-                if (a.source === 'fintoc') dateA.setDate(dateA.getDate() - 1);
-                if (b.source === 'fintoc') dateB.setDate(dateB.getDate() - 1);
 
                 if (dateA.getDate() === dateB.getDate() && dateA.getMonth() === dateB.getMonth() && dateA.getFullYear() === dateB.getFullYear()) {
                   const createdA = new Date(a.createdAt || a.date).getTime();
@@ -436,13 +420,16 @@ export default function Dashboard() {
                       {t.category?.icon && iconMap[t.category.icon] ? iconMap[t.category.icon] : <span className="material-symbols-outlined">work</span>}
                     </div>
                     <div className="cursor-pointer" onClick={() => { setTransactionToEdit(t); setIsEditTransactionModalOpen(true); }}>
-                      <p className="font-bold text-slate-800">{t.custom_description || t.original_description}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="font-bold text-slate-800">{t.custom_description || t.original_description}</p>
+                        {t.is_split && (
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 text-[10px] font-black uppercase tracking-wider">
+                            Dividido
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-slate-500 font-medium">
-                        {t.category?.name || 'General'} • {(() => {
-                          const d = new Date(t.date.split('T')[0] + 'T00:00:00');
-                          if (t.source === 'fintoc') d.setDate(d.getDate() - 1);
-                          return d.toLocaleDateString();
-                        })()} • {t.account?.name || 'Cuenta General'}
+                        {t.category?.name || 'General'} • {new Date(t.date.split('T')[0] + 'T00:00:00').toLocaleDateString()} • {t.account?.name || 'Cuenta General'}
                       </p>
                     </div>
                   </div>
