@@ -35,7 +35,7 @@ Jerarquía: **BudgetGroup** (por usuario, ordenable, persiste entre meses) → *
   - `category_id` está entre las categorías del ítem.
   - `is_split = false`.
   - Son del mes: `budget_month = item.month` **o** (`budget_month` es null/'' **y** `date` está dentro del rango UTC exacto del mes `YYYY-MM`).
-  - Si el ítem tiene `keyword`: `original_description` o `custom_description` contienen el keyword (case-insensitive vía `LOWER(...) LIKE ...`, portable entre SQLite y PostgreSQL).
+  - Si el ítem tiene `keyword`: soporta múltiples palabras o frases separadas por coma (OR lógico) con coincidencia por palabra completa insensible a mayúsculas y tildes sobre `original_description` o `custom_description` (ej. `"EA"` coincide con `"EA Play"` pero no con `"Uber Eats"`).
   - **Neteo:** si hay gastos (`totalGastos > 0`), `real = max(0, totalGastos - totalIngresos)`; si solo hay ingresos, `real = totalIngresos`.
 - **Si no tiene categorías:** `real = real_manual`.
 

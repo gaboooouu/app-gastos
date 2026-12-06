@@ -25,6 +25,14 @@ const iconMap = {
   FaWifi: <FaWifi />,
 };
 import apiClient from '../api/axios';
+import SearchableSelect from './SearchableSelect';
+
+const normalizeText = (str) =>
+  (str || '')
+    .toString()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 
 export default function EditTransactionModal({ isOpen, onClose, transaction, accounts, onSuccess, onOpenNewCategory, categoryUpdateHash }) {
   const [type, setType] = useState('gasto');
@@ -38,18 +46,27 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, acc
   const [budgetMonth, setBudgetMonth] = useState('');
   const [useManualBudgetMonth, setUseManualBudgetMonth] = useState(false);
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
+  const [categorySearch, setCategorySearch] = useState('');
   const [dropdownDirection, setDropdownDirection] = useState('down');
   const dropdownRef = useRef(null);
+  const categorySearchRef = useRef(null);
 
   useEffect(() => {
     function handleClickOutside(event) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setIsCategoryDropdownOpen(false);
+        setCategorySearch('');
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (isCategoryDropdownOpen) {
+      requestAnimationFrame(() => categorySearchRef.current?.focus());
+    }
+  }, [isCategoryDropdownOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -176,15 +193,18 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, acc
           {/* Cuenta */}
           <div className="flex flex-col gap-2">
             <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Cuenta</label>
-            <select 
+            <SearchableSelect
+              options={accounts.map(acc => ({
+                value: acc.id.toString(),
+                label: acc.name,
+                sublabel: new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(acc.balance || 0),
+              }))}
               value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="neu-input w-full p-[10px] rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white"
-            >
-              {accounts.map(acc => (
-                <option key={acc.id} value={acc.id}>{acc.name} - {new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(acc.balance || 0)}</option>
-              ))}
-            </select>
+              onChange={(val) => setAccountId(val)}
+              placeholder="Seleccionar cuenta..."
+              searchPlaceholder="Buscar cuenta..."
+              buttonClassName="neu-input w-full p-[10px] rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white flex items-center justify-between gap-2 cursor-pointer"
+            />
           </div>
 
           {/* Monto */}
@@ -224,12 +244,13 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, acc
                     onClick={() => {
                       if (!isCategoryDropdownOpen) {
                         const rect = dropdownRef.current.getBoundingClientRect();
-                        // Si nos quedan menos de 250px hacia abajo, lo abrimos hacia arriba
-                        if (window.innerHeight - rect.bottom < 250) {
+                        if (window.innerHeight - rect.bottom < 260) {
                           setDropdownDirection('up');
                         } else {
                           setDropdownDirection('down');
                         }
+                      } else {
+                        setCategorySearch('');
                       }
                       setIsCategoryDropdownOpen(!isCategoryDropdownOpen);
                     }}
@@ -253,32 +274,65 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, acc
                   </button>
                   
                   {isCategoryDropdownOpen && (
-                    <div className={`absolute z-50 mt-2 bg-white rounded-xl shadow-xl shadow-slate-200/50 border border-slate-100 max-h-60 overflow-y-auto py-2 ${dropdownDirection === 'up' ? 'bottom-full mb-2' : 'top-full mt-2'}`} style={{ width: 'calc(100% + 3.5rem + 0.5rem)' }}>
-                       <button
-                         type="button"
-                         className="w-full text-left px-5 py-3 hover:bg-slate-50 transition-colors text-slate-700 font-medium"
-                         onClick={() => { setCategoryId(''); setIsCategoryDropdownOpen(false); }}
-                       >
-                         -- Sin Categoría --
-                       </button>
-                       {categories.map(cat => (
+                    <div className={`absolute z-50 mt-2 bg-white rounded-xl shadow-xl shadow-slate-200/50 border border-slate-100 max-h-64 overflow-y-auto pb-2 ${dropdownDirection === 'up' ? 'bottom-full mb-2' : 'top-full mt-2'}`} style={{ width: 'calc(100% + 3.5rem + 0.5rem)' }}>
+                       <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-sm p-2 border-b border-slate-100">
+                         <div className="relative flex items-center">
+                           <span className="material-symbols-outlined text-slate-400 text-base absolute left-2.5 pointer-events-none">search</span>
+                           <input
+                             ref={categorySearchRef}
+                             type="text"
+                             value={categorySearch}
+                             onChange={(e) => setCategorySearch(e.target.value)}
+                             placeholder="Buscar categoría..."
+                             className="w-full pl-8 pr-7 py-2 text-xs font-bold text-slate-700 bg-slate-50 rounded-lg border border-slate-200/70 focus:outline-none focus:border-primary/60"
+                           />
+                           {categorySearch && (
+                             <button
+                               type="button"
+                               onClick={() => setCategorySearch('')}
+                               className="absolute right-2 text-slate-400 hover:text-slate-600 flex items-center"
+                             >
+                               <span className="material-symbols-outlined text-sm">close</span>
+                             </button>
+                           )}
+                         </div>
+                       </div>
+                       {!categorySearch.trim() && (
                          <button
-                           key={cat.id}
                            type="button"
-                           className="w-full text-left px-5 py-3 hover:bg-slate-50 transition-colors flex flex-row items-center justify-between border-t border-slate-50"
-                           onClick={() => { setCategoryId(cat.id.toString()); setIsCategoryDropdownOpen(false); }}
+                           className="w-full text-left px-5 py-3 hover:bg-slate-50 transition-colors text-slate-700 font-medium"
+                           onClick={() => { setCategoryId(''); setCategorySearch(''); setIsCategoryDropdownOpen(false); }}
                          >
-                           <div className="flex items-center gap-3">
-                             <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm shadow-sm opacity-100 ${cat.color || 'bg-slate-200 text-slate-700'}`}>
-                               {iconMap[cat.icon] || <span className="material-symbols-outlined text-sm">category</span>}
-                             </div>
-                             <span className="font-medium text-slate-700">{cat.name}</span>
-                           </div>
-                           <span className="text-[11px] font-bold tracking-wider text-slate-400/80">
-                             {cat.budget_type === 'libre' ? 'Libre (Ocio)' : 'Necesario (Fijo)'}
-                           </span>
+                           -- Sin Categoría --
                          </button>
-                       ))}
+                       )}
+                       {(() => {
+                         const q = normalizeText(categorySearch.trim());
+                         const filtered = q
+                           ? categories.filter(c => normalizeText(c.name).includes(q))
+                           : categories;
+                         if (filtered.length === 0) {
+                           return <div className="px-5 py-4 text-center text-xs font-bold text-slate-400">Sin categorías que coincidan</div>;
+                         }
+                         return filtered.map(cat => (
+                           <button
+                             key={cat.id}
+                             type="button"
+                             className="w-full text-left px-5 py-3 hover:bg-slate-50 transition-colors flex flex-row items-center justify-between border-t border-slate-50"
+                             onClick={() => { setCategoryId(cat.id.toString()); setCategorySearch(''); setIsCategoryDropdownOpen(false); }}
+                           >
+                             <div className="flex items-center gap-3">
+                               <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm shadow-sm opacity-100 ${cat.color || 'bg-slate-200 text-slate-700'}`}>
+                                 {iconMap[cat.icon] || <span className="material-symbols-outlined text-sm">category</span>}
+                               </div>
+                               <span className="font-medium text-slate-700">{cat.name}</span>
+                             </div>
+                             <span className="text-[11px] font-bold tracking-wider text-slate-400/80">
+                               {cat.budget_type === 'libre' ? 'Libre (Ocio)' : cat.budget_type === 'ahorro' ? 'Ahorro' : 'Necesario (Fijo)'}
+                             </span>
+                           </button>
+                         ));
+                       })()}
                     </div>
                   )}
                 </div>

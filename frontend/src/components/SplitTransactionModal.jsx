@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import apiClient from '../api/axios';
+import SearchableSelect from './SearchableSelect';
 import { FaHamburger, FaCar, FaGamepad, FaHome, FaDog, FaGift, FaHeartbeat, FaCoffee, FaShoppingBag, FaPlane, FaUtensils, FaTshirt, FaGasPump, FaGraduationCap, FaDumbbell, FaBaby, FaBus, FaTools, FaPhone, FaWifi } from 'react-icons/fa';
 
 const iconMap = {
@@ -210,14 +211,19 @@ export default function SplitTransactionModal({ isOpen, onClose, transaction, ca
                   </div>
                   <div>
                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1 mb-1 block">Categoría</label>
-                    <select 
-                      value={split.category_id}
-                      onChange={(e) => handleSplitChange(index, 'category_id', e.target.value)}
-                      className="neu-input w-full px-4 py-3 rounded-xl text-slate-700 font-bold bg-transparent outline-none cursor-pointer"
-                    >
-                      <option value="">Sin categoría</option>
-                      {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
-                    </select>
+                    <SearchableSelect
+                      options={categories.map(cat => ({
+                        value: cat.id.toString(),
+                        label: cat.name,
+                        icon: iconMap[cat.icon] || <span className="material-symbols-outlined text-xs">category</span>,
+                        iconBg: cat.color || 'bg-slate-200 text-slate-700',
+                      }))}
+                      emptyOptions={[{ value: '', label: 'Sin categoría' }]}
+                      value={split.category_id ? split.category_id.toString() : ''}
+                      onChange={(val) => handleSplitChange(index, 'category_id', val)}
+                      placeholder="Sin categoría"
+                      searchPlaceholder="Buscar categoría..."
+                    />
                   </div>
                 </div>
                 <div>

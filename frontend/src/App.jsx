@@ -18,6 +18,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import MobileNavbar from './components/MobileNavbar';
 import PinLock from './components/PinLock';
+import QuickAddTransaction from './components/QuickAddTransaction';
 
 function AppContent() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -69,6 +70,8 @@ function AppContent() {
                 </main>
                 
                 <MobileNavbar />
+                
+                <QuickAddTransaction />
                 
                 <AiChat />
               </div>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import apiClient from '../api/axios';
 import toast from 'react-hot-toast';
 import Skeleton from '../components/Skeleton';
@@ -6,6 +6,14 @@ import ItemHistoryModal from '../components/ItemHistoryModal';
 import ImportBudgetModal from '../components/ImportBudgetModal';
 import ManageGroupsModal from '../components/ManageGroupsModal';
 import CategoriesModal from '../components/CategoriesModal';
+import SearchableSelect from '../components/SearchableSelect';
+
+const normalizeText = (str) =>
+  (str || '')
+    .toString()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 
 const PALETTES = [
   { color: 'bg-blue-100/50', textColor: 'text-blue-700' },
@@ -32,6 +40,9 @@ export default function Budget() {
   const monthStr = `${currentMonth.getFullYear()}-${(currentMonth.getMonth() + 1).toString().padStart(2, '0')}`;
   
   const [realCategories, setRealCategories] = useState([]);
+  const [accounts, setAccounts] = useState([]);
+  const [selectedAccountId, setSelectedAccountId] = useState('all');
+  const [categorySearch, setCategorySearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
@@ -51,20 +62,22 @@ export default function Budget() {
     id: null, concept: '', groupId: '', selectedCategoryIds: [], keyword: '', estimated: 0, real_manual: 0, status: 'Pendiente', notes: ''
   });
 
-  const fetchData = async () => {
-    setIsLoading(true);
+  const fetchData = async ({ silent = false } = {}) => {
+    if (!silent) setIsLoading(true);
     try {
-      const [budgetRes, catsRes] = await Promise.all([
+      const [budgetRes, catsRes, accsRes] = await Promise.all([
         apiClient.get(`/budget?month=${monthStr}`),
-        apiClient.get('/categories')
+        apiClient.get('/categories'),
+        apiClient.get('/accounts').catch(() => ({ data: [] }))
       ]);
       setBudgetData(budgetRes.data);
       setRealCategories(catsRes.data);
+      setAccounts(Array.isArray(accsRes.data) ? accsRes.data : []);
     } catch (error) {
       console.error('Error loading budget:', error);
       toast.error('Error al cargar el presupuesto');
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   };
 
@@ -74,7 +87,7 @@ export default function Budget() {
 
   useEffect(() => {
     const handleUpdate = () => {
-      fetchData();
+      fetchData({ silent: true });
     };
     window.addEventListener('transaction-updated', handleUpdate);
     return () => window.removeEventListener('transaction-updated', handleUpdate);
@@ -82,6 +95,7 @@ export default function Budget() {
 
   const openAddModal = (groupId = '') => {
     setEditingItem(null);
+    setCategorySearch('');
     setFormData({
       id: null, concept: '', groupId: groupId || (budgetData[0]?.id || ''),
       selectedCategoryIds: [], keyword: '', estimated: 0, real_manual: 0, status: 'Pendiente', notes: ''
@@ -91,6 +105,7 @@ export default function Budget() {
 
   const openEditModal = (group, item) => {
     setEditingItem({ groupId: group.id, item });
+    setCategorySearch('');
     setFormData({
       id: item.id, 
       concept: item.concept, 
@@ -114,7 +129,7 @@ export default function Budget() {
         ...randomPalette,
         order: budgetData.length
       });
-      fetchData();
+      await fetchData({ silent: true });
       setFormData({ ...formData, groupId: res.data.id });
       setNewGroupName('');
       setIsGroupModalOpen(false);
@@ -133,7 +148,7 @@ export default function Budget() {
         currentMonth: monthStr,
         previousMonth: prevStr
       });
-      fetchData();
+      await fetchData({ silent: true });
       toast.success('Estructura importada correctamente');
     } catch (error) {
       toast.error('Error al importar mes anterior');
@@ -155,8 +170,8 @@ export default function Budget() {
         category_ids: formData.selectedCategoryIds,
         notes: formData.notes
       });
-      fetchData();
       setIsModalOpen(false);
+      await fetchData({ silent: true });
       toast.success('Guardado');
     } catch (error) {
       toast.error('Error al guardar item');
@@ -168,8 +183,8 @@ export default function Budget() {
     if (window.confirm(`¿Eliminar "${formData.concept}"?`)) {
       try {
         await apiClient.delete(`/budget/items/${formData.id}`);
-        fetchData();
         setIsModalOpen(false);
+        await fetchData({ silent: true });
         toast.success('Eliminado');
       } catch (error) {
         toast.error('Error al eliminar');
@@ -199,9 +214,54 @@ export default function Budget() {
         .map(({ group, newOrder }) => apiClient.post('/budget/groups', { id: group.id, order: newOrder }));
 
       await Promise.all(updates);
-      fetchData();
+      await fetchData({ silent: true });
     } catch (error) {
       toast.error('Error al reordenar');
+    }
+  };
+
+  const handleToggleStatus = async (group, item) => {
+    try {
+      const newStatus = item.status === 'Pagado' ? 'Pendiente' : 'Pagado';
+      await apiClient.post('/budget/items', {
+        id: item.id,
+        concept: item.concept,
+        budget_group_id: group.id,
+        estimated: item.estimated,
+        real_manual: item.real_manual,
+        status: newStatus,
+        month: item.month,
+        keyword: item.keyword,
+        category_ids: item.categories?.map(c => c.id) || [],
+        notes: item.notes
+      });
+      await fetchData({ silent: true });
+      toast.success(`Marcado como ${newStatus}`);
+    } catch (err) {
+      toast.error('Error al actualizar estado');
+    }
+  };
+
+  const handleSaveNote = async (group, item, noteText) => {
+    try {
+      await apiClient.post('/budget/items', {
+        id: item.id,
+        concept: item.concept,
+        budget_group_id: group.id,
+        estimated: item.estimated,
+        real_manual: item.real_manual,
+        status: item.status,
+        month: item.month,
+        keyword: item.keyword,
+        category_ids: item.categories?.map(c => c.id) || [],
+        notes: noteText
+      });
+      await fetchData({ silent: true });
+      setCommentingItem(null);
+      setIsEditingNote(false);
+      toast.success('Comentario guardado');
+    } catch (err) {
+      toast.error('Error al guardar comentario');
     }
   };
 
@@ -214,6 +274,32 @@ export default function Budget() {
     });
     return acc;
   }, { est: 0, real: 0 });
+
+  const selectedBalance = useMemo(() => {
+    if (selectedAccountId === 'all') {
+      return accounts.reduce((sum, a) => sum + Number(a.balance || 0), 0);
+    }
+    const found = accounts.find(a => a.id.toString() === selectedAccountId.toString());
+    return found ? Number(found.balance || 0) : 0;
+  }, [accounts, selectedAccountId]);
+
+  const pendingToPay = useMemo(() => {
+    return (budgetData || []).reduce((sum, g) => {
+      return sum + (g.items || []).reduce((itemSum, i) => {
+        if (i.status === 'Pagado') return itemSum;
+        const diff = Math.max(0, parseFloat(i.estimated || 0) - parseFloat(i.real || 0));
+        return itemSum + diff;
+      }, 0);
+    }, 0);
+  }, [budgetData]);
+
+  const projectedRemaining = selectedBalance - pendingToPay;
+
+  const filteredModalCategories = useMemo(() => {
+    const q = normalizeText(categorySearch.trim());
+    if (!q) return realCategories;
+    return realCategories.filter(cat => normalizeText(cat.name).includes(q));
+  }, [realCategories, categorySearch]);
 
   const monthLabel = new Intl.DateTimeFormat('es-CL', { month: 'long', year: 'numeric' }).format(currentMonth);
 
@@ -279,28 +365,88 @@ export default function Budget() {
             <button onClick={() => setCurrentMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))} className="hover:bg-white p-1 rounded-full text-slate-400 transition-colors"><span className="material-symbols-outlined text-sm">arrow_forward_ios</span></button>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
           <button 
             onClick={() => setIsManageGroupsOpen(true)} 
-            className="neu-button px-5 py-3 rounded-2xl text-slate-600 hover:text-slate-700 bg-white border border-slate-100 font-black flex items-center gap-2 transition-transform hover:scale-105"
+            className="neu-button px-4 sm:px-5 py-3 rounded-2xl text-slate-600 hover:text-slate-700 bg-white border border-slate-100 font-black flex items-center gap-2 transition-transform hover:scale-105 text-sm"
           >
             <span className="material-symbols-outlined font-bold text-[20px]">folder_managed</span>
             <span>Gestionar Grupos</span>
           </button>
           <button 
             onClick={() => setIsImportModalOpen(true)} 
-            className="neu-button px-5 py-3 rounded-2xl text-emerald-600 hover:text-emerald-700 bg-white border border-slate-100 font-black flex items-center gap-2 transition-transform hover:scale-105"
+            className="neu-button px-4 sm:px-5 py-3 rounded-2xl text-emerald-600 hover:text-emerald-700 bg-white border border-slate-100 font-black flex items-center gap-2 transition-transform hover:scale-105 text-sm"
           >
             <span className="material-symbols-outlined font-bold text-[20px]">auto_awesome</span>
             <span>Importar con IA</span>
           </button>
-          <button onClick={() => openAddModal()} className="neu-button px-6 py-3 rounded-2xl bg-primary text-white font-black flex items-center gap-2 shadow-lg shadow-primary/30 border-none transition-transform hover:scale-105"><span className="material-symbols-outlined font-bold">add_task</span> Añadir Concepto</button>
+          <button onClick={() => openAddModal()} className="neu-button px-5 sm:px-6 py-3 rounded-2xl bg-primary text-white font-black flex items-center gap-2 shadow-lg shadow-primary/30 border-none transition-transform hover:scale-105 text-sm"><span className="material-symbols-outlined font-bold">add_task</span> Añadir Concepto</button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      {/* Comparativo Saldo Actual vs Por Pagar */}
+      <div className="neu-card rounded-3xl p-5 sm:p-6 border-t-4 border-primary">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary-dark flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-xl">account_balance_wallet</span>
+            </div>
+            <div>
+              <h2 className="text-sm font-black text-slate-800 uppercase tracking-wider">Liquidez vs Por Pagar</h2>
+              <p className="text-[11px] text-slate-500 font-medium">Compara tu saldo disponible con lo pendiente del mes.</p>
+            </div>
+          </div>
+          <div className="w-full sm:w-72">
+            <SearchableSelect
+              options={accounts.map(acc => ({
+                value: acc.id.toString(),
+                label: acc.name,
+                sublabel: formatCurrency(acc.balance || 0),
+              }))}
+              emptyOptions={[{ value: 'all', label: 'Todas las cuentas (Total)' }]}
+              value={selectedAccountId}
+              onChange={(val) => setSelectedAccountId(val)}
+              placeholder="Todas las cuentas (Total)"
+              searchPlaceholder="Buscar cuenta..."
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="bg-white/60 rounded-2xl p-4 border border-white">
+            <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-1">Saldo Actual</p>
+            {isLoading ? (
+              <Skeleton className="h-7 w-2/3 mt-1" />
+            ) : (
+              <p className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight">{formatCurrency(selectedBalance)}</p>
+            )}
+          </div>
+          <div className="bg-white/60 rounded-2xl p-4 border border-white">
+            <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-1">Falta por Pagar</p>
+            {isLoading ? (
+              <Skeleton className="h-7 w-2/3 mt-1" />
+            ) : (
+              <p className={`text-xl sm:text-2xl font-black tracking-tight ${pendingToPay > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                {formatCurrency(pendingToPay)}
+              </p>
+            )}
+          </div>
+          <div className="bg-white/60 rounded-2xl p-4 border border-white">
+            <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-1">Saldo tras Pagar</p>
+            {isLoading ? (
+              <Skeleton className="h-7 w-2/3 mt-1" />
+            ) : (
+              <p className={`text-xl sm:text-2xl font-black tracking-tight ${projectedRemaining >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                {formatCurrency(projectedRemaining)}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
         {[ { label: 'Estimado', val: totals.est, color: 'blue' }, { label: 'Real', val: totals.real, color: 'emerald' }, { label: 'Diferencia', val: totals.real - totals.est, color: totals.real > totals.est ? 'red' : 'primary' } ].map((card, i) => (
-          <div key={i} className="neu-card rounded-3xl p-6 overflow-hidden">
+          <div key={i} className="neu-card rounded-3xl p-5 sm:p-6 overflow-hidden">
             <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-1">{card.label}</p>
             {isLoading ? (
               <Skeleton className="h-8 w-3/4 mt-1" />
@@ -312,8 +458,201 @@ export default function Budget() {
       </div>
 
       {budgetData.some(g => g.items.length > 0) ? (
-        <div className="neu-inset-panel rounded-3xl border border-white bg-white/30">
-          <div className="max-h-[70vh] overflow-y-auto overflow-x-auto sm:overflow-x-hidden rounded-3xl custom-scrollbar" style={{ scrollbarGutter: 'stable' }}>
+        <>
+          {/* Vista Mobile: Tarjetas por Grupo sin scroll horizontal */}
+          <div className="md:hidden flex flex-col gap-6">
+            {isLoading ? (
+              Array(4).fill(0).map((_, i) => <Skeleton key={i} className="h-32 rounded-3xl" />)
+            ) : (
+              visibleGroups.map((group, visibleIdx) => {
+                const groupEst = group.items.reduce((s, it) => s + parseFloat(it.estimated || 0), 0);
+                const groupReal = group.items.reduce((s, it) => s + parseFloat(it.real || 0), 0);
+
+                return (
+                  <div key={group.id} className="flex flex-col gap-3">
+                    <div className="flex items-center justify-between px-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`${group.color} ${group.textColor} px-2.5 py-1 rounded-xl text-[11px] font-black uppercase tracking-tight truncate`}>
+                          {group.name}
+                        </span>
+                        <span className="text-[11px] font-bold text-slate-400 shrink-0">
+                          {formatCurrency(groupReal)} / {formatCurrency(groupEst)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button type="button" onClick={() => moveGroup(visibleIdx, -1)} className="p-1 text-slate-400 hover:text-primary"><span className="material-symbols-outlined text-lg">expand_less</span></button>
+                        <button type="button" onClick={() => moveGroup(visibleIdx, 1)} className="p-1 text-slate-400 hover:text-primary"><span className="material-symbols-outlined text-lg">expand_more</span></button>
+                        <button type="button" onClick={() => openAddModal(group.id)} className="p-1 text-primary-dark hover:text-primary"><span className="material-symbols-outlined text-xl">add_circle</span></button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-3">
+                      {group.items.map((item) => {
+                        const est = parseFloat(item.estimated || 0);
+                        const real = parseFloat(item.real || 0);
+                        const pct = est > 0 ? Math.min(100, Math.round((real / est) * 100)) : (real > 0 ? 100 : 0);
+                        const isOver = real > est && est > 0;
+                        const isCommentingThis = commentingItem?.item.id === item.id;
+
+                        return (
+                          <div key={item.id} className="neu-card rounded-2xl p-4 flex flex-col gap-3 border border-white/60">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <p className="font-bold text-slate-800 text-sm leading-snug break-words">{item.concept}</p>
+                                {item.keyword && (
+                                  <span className="inline-block text-[10px] text-primary-dark font-semibold italic mt-0.5">
+                                    Filtro: "{item.keyword}"
+                                  </span>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleStatus(group, item)}
+                                className={`px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all flex items-center gap-1 shrink-0 ${
+                                  item.status === 'Pagado'
+                                    ? 'bg-emerald-500 text-white border-emerald-400 shadow-md shadow-emerald-200'
+                                    : 'bg-white text-slate-500 border-slate-200'
+                                }`}
+                              >
+                                {item.status === 'Pagado' && (
+                                  <span className="material-symbols-outlined text-[13px]">
+                                    {item.isAutoPaid ? 'auto_awesome' : 'check_circle'}
+                                  </span>
+                                )}
+                                {item.status}
+                              </button>
+                            </div>
+
+                            {/* Barra de progreso + Montos */}
+                            <div>
+                              <div className="w-full h-2 rounded-full bg-slate-200/80 overflow-hidden mb-2">
+                                <div
+                                  className={`h-full rounded-full transition-all duration-300 ${isOver ? 'bg-red-500' : 'bg-primary'}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <div className="flex items-center justify-between text-xs">
+                                <span className={`font-black ${isOver ? 'text-red-500' : 'text-slate-800'}`}>
+                                  Real: {formatCurrency(real)}
+                                </span>
+                                <span className="font-bold text-slate-400">
+                                  Est: {formatCurrency(est)}
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Categorías y Acciones */}
+                            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/50">
+                              <div className="flex flex-wrap gap-1 flex-1 min-w-0">
+                                {item.categories?.length > 0 ? (
+                                  item.categories.map((c, idx) => (
+                                    <span key={idx} className="bg-slate-100 text-slate-500 px-2 py-0.5 rounded text-[9px] font-bold uppercase">
+                                      {c.name}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="text-[10px] text-slate-400 font-medium italic">Manual</span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setHistoryItem({ concept: item.concept, groupId: group.id });
+                                    setIsHistoryModalOpen(true);
+                                  }}
+                                  className="p-2 rounded-xl text-slate-400 hover:text-primary bg-white/60"
+                                  title="Ver evolución"
+                                >
+                                  <span className="material-symbols-outlined text-lg">monitoring</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isCommentingThis) {
+                                      setCommentingItem(null);
+                                    } else {
+                                      setCommentingItem({ group, item });
+                                      setTempComment(item.notes || '');
+                                      setIsEditingNote(!item.notes);
+                                    }
+                                  }}
+                                  className={`p-2 rounded-xl relative ${
+                                    item.notes ? 'text-primary-dark bg-primary/10' : 'text-slate-400 bg-white/60'
+                                  }`}
+                                  title={item.notes ? 'Ver comentario' : 'Añadir comentario'}
+                                >
+                                  <span className="material-symbols-outlined text-lg">{item.notes ? 'chat' : 'add_comment'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(group, item)}
+                                  className="p-2 rounded-xl text-slate-500 hover:text-primary-dark bg-white/60"
+                                  title="Editar concepto"
+                                >
+                                  <span className="material-symbols-outlined text-lg">edit</span>
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Nota inline dentro de la tarjeta mobile */}
+                            {isCommentingThis && (
+                              <div className="mt-1 p-3.5 rounded-2xl bg-white/80 border border-slate-200/70 flex flex-col gap-2">
+                                <div className="flex justify-between items-center">
+                                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Comentario / Guía</span>
+                                  {!isEditingNote && item.notes && (
+                                    <button type="button" onClick={() => setIsEditingNote(true)} className="text-primary-dark p-1">
+                                      <span className="material-symbols-outlined text-sm">edit</span>
+                                    </button>
+                                  )}
+                                </div>
+                                {isEditingNote || !item.notes ? (
+                                  <>
+                                    <textarea
+                                      autoFocus
+                                      value={tempComment}
+                                      onChange={(e) => setTempComment(e.target.value)}
+                                      placeholder="Escribe una nota aquí..."
+                                      className="neu-input w-full h-20 p-3 rounded-xl text-slate-700 text-xs font-bold outline-none resize-none bg-white"
+                                    />
+                                    <div className="flex justify-end gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (!item.notes) setCommentingItem(null);
+                                          else { setIsEditingNote(false); setTempComment(item.notes || ''); }
+                                        }}
+                                        className="neu-button px-3 py-1.5 rounded-xl text-xs font-bold text-red-500"
+                                      >
+                                        Cancelar
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSaveNote(group, item, tempComment)}
+                                        className="neu-button px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-600"
+                                      >
+                                        Guardar
+                                      </button>
+                                    </div>
+                                  </>
+                                ) : (
+                                  <p className="text-slate-600 text-xs font-medium italic whitespace-pre-wrap">"{item.notes}"</p>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Vista Desktop: Tabla completa sticky */}
+          <div className="hidden md:block neu-inset-panel rounded-3xl border border-white bg-white/30">
+            <div className="max-h-[70vh] overflow-y-auto overflow-x-hidden rounded-3xl custom-scrollbar" style={{ scrollbarGutter: 'stable' }}>
             <table className="w-full text-left">
               <thead className="sticky top-0 z-30 bg-[#F8FAFC] shadow-sm">
                 <tr className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-200/60">
@@ -367,27 +706,9 @@ export default function Budget() {
                           <div className="flex items-center justify-center gap-2 relative group-actions">
                             {/* Botón de Estado Principal */}
                             <button 
-                              onClick={async (e) => { 
+                              onClick={(e) => { 
                                 e.stopPropagation(); 
-                                try {
-                                  const newStatus = item.status === 'Pagado' ? 'Pendiente' : 'Pagado';
-                                  await apiClient.post('/budget/items', { 
-                                    id: item.id,
-                                    concept: item.concept,
-                                    budget_group_id: group.id,
-                                    estimated: item.estimated,
-                                    real_manual: item.real_manual,
-                                    status: newStatus,
-                                    month: item.month,
-                                    keyword: item.keyword,
-                                    category_ids: item.categories?.map(c => c.id) || [],
-                                    notes: item.notes
-                                  });
-                                  fetchData();
-                                  toast.success(`Marcado como ${newStatus}`);
-                                } catch (err) { 
-                                  toast.error('Error al actualizar estado'); 
-                                }
+                                handleToggleStatus(group, item);
                               }} 
                               className={`px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all flex items-center justify-center gap-1.5 shrink-0 ${
                                 item.status === 'Pagado' 
@@ -487,28 +808,7 @@ export default function Budget() {
                                             <span className="material-symbols-outlined text-lg">close</span>
                                           </button>
                                           <button 
-                                            onClick={async () => {
-                                              try {
-                                                await apiClient.post('/budget/items', { 
-                                                  id: item.id,
-                                                  concept: item.concept,
-                                                  budget_group_id: group.id,
-                                                  estimated: item.estimated,
-                                                  real_manual: item.real_manual,
-                                                  status: item.status,
-                                                  month: item.month,
-                                                  keyword: item.keyword,
-                                                  category_ids: item.categories?.map(c => c.id) || [],
-                                                  notes: tempComment 
-                                                });
-                                                fetchData();
-                                                setCommentingItem(null);
-                                                setIsEditingNote(false);
-                                                toast.success('Comentario guardado');
-                                              } catch (err) {
-                                                toast.error('Error al guardar comentario');
-                                              }
-                                            }}
+                                            onClick={() => handleSaveNote(group, item, tempComment)}
                                             className="neu-button p-2.5 rounded-xl text-emerald-600 hover:bg-emerald-50"
                                           >
                                             <span className="material-symbols-outlined text-lg">check</span>
@@ -544,6 +844,7 @@ export default function Budget() {
             </table>
           </div>
         </div>
+        </>
       ) : (
         <div className="neu-card rounded-[2.5rem] p-12 text-center animate-in zoom-in duration-300 flex flex-col items-center gap-6">
            <div className="w-20 h-20 bg-slate-100 rounded-full flex items-center justify-center">
@@ -575,14 +876,25 @@ export default function Budget() {
               <div className="flex flex-col gap-1.5"><label className="text-[10px] uppercase font-black tracking-widest text-slate-400 ml-1">Nombre</label><input required value={formData.concept} onChange={e => setFormData({...formData, concept: e.target.value})} className="neu-input w-full px-5 py-3.5 rounded-2xl text-slate-700 font-bold outline-none" /></div>
               <div className="flex flex-col gap-1.5">
                 <label className="text-[10px] uppercase font-black tracking-widest text-slate-400 ml-1">Grupo</label>
-                <div className="flex gap-2">
-                  <select value={formData.groupId} onChange={e => setFormData({...formData, groupId: e.target.value})} className="neu-input flex-1 px-5 py-3.5 rounded-2xl text-slate-700 font-bold outline-none appearance-none cursor-pointer bg-transparent">{budgetData.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
+                <div className="flex gap-2 items-center">
+                  <div className="flex-1 min-w-0">
+                    <SearchableSelect
+                      options={budgetData.map(g => ({ value: g.id.toString(), label: g.name }))}
+                      value={formData.groupId ? formData.groupId.toString() : ''}
+                      onChange={(val) => setFormData({ ...formData, groupId: val })}
+                      placeholder="Seleccionar grupo..."
+                      searchPlaceholder="Buscar grupo..."
+                      buttonClassName="neu-input w-full px-5 py-3.5 rounded-2xl text-slate-700 font-bold outline-none bg-white flex items-center justify-between gap-2 cursor-pointer"
+                    />
+                  </div>
                   <button type="button" onClick={() => setIsGroupModalOpen(true)} className="neu-button w-14 h-14 rounded-2xl flex items-center justify-center text-primary-dark hover:scale-105 transition-transform shrink-0"><span className="material-symbols-outlined">library_add</span></button>
                 </div>
               </div>
               <div className="flex flex-col gap-1.5">
                 <div className="flex justify-between items-center ml-1">
-                  <label className="text-[10px] uppercase font-black tracking-widest text-slate-400">Vincular Categorías</label>
+                  <label className="text-[10px] uppercase font-black tracking-widest text-slate-400">
+                    Vincular Categorías {formData.selectedCategoryIds.length > 0 && `(${formData.selectedCategoryIds.length})`}
+                  </label>
                   <button 
                     type="button" 
                     onClick={() => setIsCategoryModalOpen(true)} 
@@ -592,31 +904,54 @@ export default function Budget() {
                     Crear Categoría
                   </button>
                 </div>
-                <div className="bg-white/50 p-4 rounded-2xl border border-slate-200/50 flex flex-wrap gap-2 max-h-32 overflow-y-auto">
-                  {realCategories.map(cat => (
-                    <button 
-                      key={cat.id} 
-                      type="button" 
-                      onClick={() => {
-                        const s = formData.selectedCategoryIds;
-                        setFormData({
-                          ...formData,
-                          selectedCategoryIds: s.includes(cat.id) ? s.filter(id => id !== cat.id) : [...s, cat.id]
-                        });
-                      }} 
-                      className={`px-3 py-1.5 rounded-xl text-[9px] font-bold uppercase transition-all ${
-                        formData.selectedCategoryIds.includes(cat.id) 
-                          ? 'bg-primary text-slate-900 border border-primary-dark/20' 
-                          : 'bg-white text-slate-400 border border-transparent'
-                      }`}
+                <div className="relative flex items-center">
+                  <span className="material-symbols-outlined text-slate-400 text-base absolute left-3 pointer-events-none">search</span>
+                  <input
+                    type="text"
+                    value={categorySearch}
+                    onChange={(e) => setCategorySearch(e.target.value)}
+                    placeholder="Buscar categoría..."
+                    className="w-full pl-9 pr-8 py-2 text-xs font-bold text-slate-700 bg-white/80 rounded-xl border border-slate-200/70 focus:outline-none focus:border-primary/60"
+                  />
+                  {categorySearch && (
+                    <button
+                      type="button"
+                      onClick={() => setCategorySearch('')}
+                      className="absolute right-2.5 text-slate-400 hover:text-slate-600 flex items-center"
                     >
-                      {cat.name}
+                      <span className="material-symbols-outlined text-sm">close</span>
                     </button>
-                  ))}
+                  )}
+                </div>
+                <div className="bg-white/50 p-4 rounded-2xl border border-slate-200/50 flex flex-wrap gap-2 max-h-36 overflow-y-auto">
+                  {filteredModalCategories.length === 0 ? (
+                    <p className="text-xs font-bold text-slate-400 w-full text-center py-2">Sin categorías que coincidan</p>
+                  ) : (
+                    filteredModalCategories.map(cat => (
+                      <button 
+                        key={cat.id} 
+                        type="button" 
+                        onClick={() => {
+                          const s = formData.selectedCategoryIds;
+                          setFormData({
+                            ...formData,
+                            selectedCategoryIds: s.includes(cat.id) ? s.filter(id => id !== cat.id) : [...s, cat.id]
+                          });
+                        }} 
+                        className={`px-3 py-1.5 rounded-xl text-[9px] font-bold uppercase transition-all ${
+                          formData.selectedCategoryIds.includes(cat.id) 
+                            ? 'bg-primary text-slate-900 border border-primary-dark/20' 
+                            : 'bg-white text-slate-400 border border-transparent'
+                        }`}
+                      >
+                        {cat.name}
+                      </button>
+                    ))
+                  )}
                 </div>
               </div>
               {formData.selectedCategoryIds.length > 0 ? (
-                <div className="flex flex-col gap-1.5 animate-in slide-in-from-top-2 duration-300"><label className="text-[10px] uppercase font-black tracking-widest font-black text-primary ml-1">Filtro por palabra clave (Opcional)</label><input value={formData.keyword} onChange={e => setFormData({...formData, keyword: e.target.value.toUpperCase()})} placeholder="Ej: DEPTO, LUZ..." className="neu-input w-full px-5 py-3.5 rounded-2xl text-primary-dark font-black outline-none border-2 border-primary/20" /><p className="text-[9px] text-slate-400 italic ml-1">Solo suma movimientos que contengan este texto.</p></div>
+                <div className="flex flex-col gap-1.5 animate-in slide-in-from-top-2 duration-300"><label className="text-[10px] uppercase font-black tracking-widest font-black text-primary ml-1">Filtro por palabra clave (Opcional)</label><input value={formData.keyword} onChange={e => setFormData({...formData, keyword: e.target.value.toUpperCase()})} placeholder="Ej: LUZ, ENEL, EA..." className="neu-input w-full px-5 py-3.5 rounded-2xl text-primary-dark font-black outline-none border-2 border-primary/20" /><p className="text-[9px] text-slate-400 italic ml-1">Separa varias palabras clave con comas. Busca palabras completas (ej. "EA" no coincidirá con "Uber Eats").</p></div>
               ) : (
                 <div className="flex flex-col gap-1.5 animate-in slide-in-from-top-2 duration-300"><label className="text-[10px] uppercase font-black tracking-widest font-black text-emerald-600 ml-1">Monto Real (Manual)</label><input type="number" value={formData.real_manual} onChange={e => setFormData({...formData, real_manual: parseFloat(e.target.value) || 0})} className="neu-input w-full px-5 py-3.5 rounded-2xl text-emerald-700 font-black outline-none" /><p className="text-[9px] text-slate-400 italic ml-1">Para gastos que no están en el banco.</p></div>
               )}
@@ -662,20 +997,20 @@ export default function Budget() {
       <ImportBudgetModal
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
-        onSuccess={fetchData}
+        onSuccess={() => fetchData({ silent: true })}
         month={monthStr}
       />
 
       <ManageGroupsModal
         isOpen={isManageGroupsOpen}
         onClose={() => setIsManageGroupsOpen(false)}
-        onSuccess={fetchData}
+        onSuccess={() => fetchData({ silent: true })}
       />
 
       <CategoriesModal
         isOpen={isCategoryModalOpen}
         onClose={() => setIsCategoryModalOpen(false)}
-        onSuccess={fetchData}
+        onSuccess={() => fetchData({ silent: true })}
         zIndexClass="z-[120]"
       />
     </div>

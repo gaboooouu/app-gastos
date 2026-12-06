@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import apiClient from '../api/axios';
@@ -63,6 +63,7 @@ export default function Dashboard() {
   const [activeDropdown, setActiveDropdown] = useState(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [accountToEdit, setAccountToEdit] = useState(null);
+  const accountsSliderRef = useRef(null);
 
 
 
@@ -143,6 +144,16 @@ export default function Dashboard() {
     window.addEventListener('transaction-updated', handleUpdate);
     return () => window.removeEventListener('transaction-updated', handleUpdate);
   }, []);
+
+  useEffect(() => {
+    if (!isLoading && accounts.length > 0 && accountsSliderRef.current) {
+      requestAnimationFrame(() => {
+        if (accountsSliderRef.current) {
+          accountsSliderRef.current.scrollLeft = 0;
+        }
+      });
+    }
+  }, [isLoading, accounts.length]);
 
   // Lógica de Presupuesto Semanal Libre
   const { spentThisWeek, percentage, progressColor } = useMemo(() => {
@@ -305,7 +316,7 @@ export default function Dashboard() {
               <span className="material-symbols-outlined text-sm">chevron_right</span>
             </Link>
           </div>
-          <div className="flex overflow-x-auto snap-x snap-mandatory gap-6 pb-6 -mx-4 px-4 sm:-mx-6 sm:px-6 md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-8 md:overflow-visible md:snap-none md:pb-0 md:mx-0 md:px-0 hide-scrollbar">
+          <div ref={accountsSliderRef} className="flex overflow-x-auto snap-x snap-mandatory scroll-pl-4 sm:scroll-pl-6 gap-6 pb-6 -mx-4 px-4 sm:-mx-6 sm:px-6 md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-8 md:overflow-visible md:snap-none md:pb-0 md:mx-0 md:px-0 hide-scrollbar">
             {isLoading ? (
               <>
                 <Skeleton className="h-40 rounded-2xl" />
@@ -314,7 +325,7 @@ export default function Dashboard() {
               </>
             ) : (
               accounts.map(acc => (
-                <div key={acc.id} className="snap-center shrink-0 w-[85vw] sm:w-[320px] md:w-auto neu-card p-6 rounded-2xl flex flex-col gap-4 border-t-4 border-primary relative">
+                <div key={acc.id} className="snap-start shrink-0 w-[85vw] sm:w-[320px] md:w-auto neu-card p-6 rounded-2xl flex flex-col gap-4 border-t-4 border-primary relative">
                   <div className="flex justify-between items-start relative">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-lg bg-white shadow-sm flex items-center justify-center shrink-0">
@@ -372,7 +383,7 @@ export default function Dashboard() {
 
             <button
               onClick={() => setIsAccountModalOpen(true)}
-              className="snap-center shrink-0 w-[85vw] sm:w-[320px] md:w-auto min-h-[160px] neu-card p-6 rounded-2xl flex flex-col items-center justify-center gap-3 border-2 border-dashed border-primary/30 hover:border-primary/60 transition-colors group cursor-pointer"
+              className="snap-start shrink-0 w-[85vw] sm:w-[320px] md:w-auto min-h-[160px] neu-card p-6 rounded-2xl flex flex-col items-center justify-center gap-3 border-2 border-dashed border-primary/30 hover:border-primary/60 transition-colors group cursor-pointer"
             >
               <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center group-hover:bg-primary/20 transition-colors">
                 <span className="material-symbols-outlined text-primary-dark">add</span>

@@ -1,6 +1,37 @@
 const { BudgetGroup, BudgetItem, Category, Transaction, sequelize } = require('../models');
 const { Op } = require('sequelize');
 
+const normalizeText = (str) =>
+  (str || '')
+    .toString()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Convierte "LUZ, ENEL, GASTOS COMUNES" en regex de palabras/frases completas insensibles a tildes
+const parseKeywords = (keywordStr) => {
+  if (!keywordStr || typeof keywordStr !== 'string') return [];
+  return keywordStr
+    .split(',')
+    .map((k) => normalizeText(k).replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .map((k) => {
+      const pattern = k
+        .split(' ')
+        .map(escapeRegex)
+        .join('\\s+');
+      return new RegExp(`(?<![a-z0-9ñ])${pattern}(?![a-z0-9ñ])`);
+    });
+};
+
+const matchesAnyKeyword = (tx, keywordRegexes) => {
+  const orig = normalizeText(tx.original_description).replace(/\s+/g, ' ');
+  const custom = normalizeText(tx.custom_description).replace(/\s+/g, ' ');
+  return keywordRegexes.some((rx) => rx.test(orig) || rx.test(custom));
+};
+
 // Helper para calcular el monto real de un item para un usuario específico
 const calculateRealAmount = async (item, userId) => {
   let realAmount = 0;
@@ -29,20 +60,15 @@ const calculateRealAmount = async (item, userId) => {
       [Op.and]: [monthFilter]
     };
 
-    if (item.keyword) {
-      const kw = item.keyword.toLowerCase();
-      whereClause[Op.and].push({
-        [Op.or]: [
-          sequelize.where(sequelize.fn('LOWER', sequelize.col('original_description')), { [Op.like]: `%${kw}%` }),
-          sequelize.where(sequelize.fn('LOWER', sequelize.col('custom_description')), { [Op.like]: `%${kw}%` })
-        ]
-      });
-    }
-
-    const matchedTransactions = await Transaction.findAll({
-      attributes: ['amount', 'type'],
+    const transactions = await Transaction.findAll({
+      attributes: ['amount', 'type', 'original_description', 'custom_description'],
       where: whereClause
     });
+
+    const keywordRegexes = parseKeywords(item.keyword);
+    const matchedTransactions = keywordRegexes.length > 0
+      ? transactions.filter((tx) => matchesAnyKeyword(tx, keywordRegexes))
+      : transactions;
 
     let totalGastos = 0;
     let totalIngresos = 0;

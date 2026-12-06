@@ -8,6 +8,7 @@ import TransactionModal from '../components/TransactionModal';
 import EditTransactionModal from '../components/EditTransactionModal';
 import SplitTransactionModal from '../components/SplitTransactionModal';
 import Skeleton from '../components/Skeleton';
+import SearchableSelect from '../components/SearchableSelect';
 
 import { FaHamburger, FaCar, FaGamepad, FaHome, FaDog, FaGift, FaHeartbeat, FaCoffee, FaShoppingBag, FaPlane, FaUtensils, FaTshirt, FaGasPump, FaGraduationCap, FaDumbbell, FaBaby, FaBus, FaTools, FaPhone, FaWifi } from 'react-icons/fa';
 
@@ -61,6 +62,7 @@ export default function Transactions() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [expandedTxId, setExpandedTxId] = useState(null);
 
   const fetchData = async () => {
     setIsLoading(true);
@@ -238,18 +240,33 @@ export default function Transactions() {
             </div>
             <div>
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1 mb-1 block">Cuenta</label>
-              <select value={filterAccount} onChange={(e) => setFilterAccount(e.target.value)} className="neu-input w-full px-4 py-3 rounded-xl text-slate-700 font-bold bg-white outline-none cursor-pointer">
-                <option value="all">Todas</option>
-                {accounts.map(acc => <option key={acc.id} value={acc.id.toString()}>{acc.name}</option>)}
-              </select>
+              <SearchableSelect
+                options={accounts.map(acc => ({ value: acc.id.toString(), label: acc.name }))}
+                emptyOptions={[{ value: 'all', label: 'Todas' }]}
+                value={filterAccount}
+                onChange={(val) => setFilterAccount(val)}
+                placeholder="Todas"
+                searchPlaceholder="Buscar cuenta..."
+              />
             </div>
             <div>
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1 mb-1 block">Categoría</label>
-              <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)} className="neu-input w-full px-4 py-3 rounded-xl text-slate-700 font-bold bg-white outline-none cursor-pointer">
-                <option value="all">Todas</option>
-                <option value="none">Sin categoría</option>
-                {categoriesList.map(cat => <option key={cat.id} value={cat.id.toString()}>{cat.name}</option>)}
-              </select>
+              <SearchableSelect
+                options={categoriesList.map(cat => ({
+                  value: cat.id.toString(),
+                  label: cat.name,
+                  icon: iconMap[cat.icon] || <span className="material-symbols-outlined text-xs">category</span>,
+                  iconBg: cat.color || 'bg-slate-200 text-slate-700',
+                }))}
+                emptyOptions={[
+                  { value: 'all', label: 'Todas' },
+                  { value: 'none', label: 'Sin categoría' }
+                ]}
+                value={filterCategory}
+                onChange={(val) => setFilterCategory(val)}
+                placeholder="Todas"
+                searchPlaceholder="Buscar categoría..."
+              />
             </div>
             <div>
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1 mb-1 block">Desde</label>
@@ -286,63 +303,166 @@ export default function Transactions() {
             <Skeleton className="h-24 rounded-3xl" />
           </>
         ) : (
-          visibleTransactions.map(t => (
-            <div key={t.id} className="neu-card p-4 sm:p-5 rounded-[2rem] flex flex-col sm:flex-row sm:items-center justify-between hover:translate-y-[-4px] transition-all group gap-4 relative border border-white/50">
-              <div className="flex items-center gap-5 flex-1 min-w-0">
-                <div className={`w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center text-2xl shadow-sm ${t.category?.color ? t.category.color : 'bg-slate-100 text-slate-400'}`}>
-                  {t.category?.icon && iconMap[t.category.icon] ? iconMap[t.category.icon] : <span className="material-symbols-outlined text-3xl">payments</span>}
+          visibleTransactions.map(t => {
+            const isExpanded = expandedTxId === t.id;
+            const formattedDate = t.date && typeof t.date === 'string'
+              ? new Date(t.date.split('T')[0] + 'T00:00:00').toLocaleDateString()
+              : 'N/A';
+            const formattedAmount = new Intl.NumberFormat('es-CL', {
+              style: 'currency',
+              currency: 'CLP',
+              minimumFractionDigits: 0
+            }).format(Math.abs(t.amount));
+
+            return (
+              <div key={t.id} className="neu-card rounded-2xl sm:rounded-[2rem] border border-white/50 transition-all group hover:sm:translate-y-[-4px]">
+                {/* Vista Mobile Compacta (expandible al tocar; editar solo con lápiz) */}
+                <div className="sm:hidden">
+                  <div
+                    onClick={() => setExpandedTxId(prev => (prev === t.id ? null : t.id))}
+                    className="p-3.5 flex items-center justify-between gap-3 cursor-pointer select-none"
+                  >
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <div className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-lg shadow-sm ${t.category?.color ? t.category.color : 'bg-slate-100 text-slate-400'}`}>
+                        {t.category?.icon && iconMap[t.category.icon] ? iconMap[t.category.icon] : <span className="material-symbols-outlined text-xl">payments</span>}
+                      </div>
+                      <div className="min-w-0 flex-1 flex items-center gap-1.5">
+                        <p className="font-bold text-slate-800 text-sm truncate tracking-tight">
+                          {t.custom_description || t.original_description}
+                        </p>
+                        {t.is_split && (
+                          <span className="px-1.5 py-0.5 bg-blue-50 text-blue-600 text-[8px] font-black uppercase tracking-widest rounded border border-blue-100 shrink-0">
+                            Dividido
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <p className={`font-black text-base whitespace-nowrap tracking-tight ${t.type === 'ingreso' ? 'text-emerald-600' : 'text-slate-800'}`}>
+                        {t.type === 'ingreso' ? '+' : '-'}{formattedAmount}
+                      </p>
+                      <span className={`material-symbols-outlined text-slate-400 text-lg transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}>
+                        expand_more
+                      </span>
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="px-3.5 pb-3.5 pt-2.5 border-t border-slate-200/60 flex flex-col gap-3 animate-in fade-in duration-150">
+                      <div className="grid grid-cols-2 gap-2 text-[11px] font-bold text-slate-500">
+                        <span className="flex items-center gap-1.5 truncate">
+                          <span className="material-symbols-outlined text-sm text-slate-400">sell</span>
+                          <span className="truncate">{t.category?.name || 'General'}</span>
+                        </span>
+                        <span className="flex items-center gap-1.5 justify-end">
+                          <span className="material-symbols-outlined text-sm text-slate-400">event</span>
+                          {formattedDate}
+                        </span>
+                        <span className="flex items-center gap-1.5 truncate col-span-2">
+                          <span className="material-symbols-outlined text-sm text-slate-400">account_balance_wallet</span>
+                          <span className="truncate">{t.account?.name || 'Cuenta General'}</span>
+                        </span>
+                        {t.budget_month && (
+                          <span className="flex items-center gap-1.5 text-primary-dark col-span-2">
+                            <span className="material-symbols-outlined text-sm">calendar_month</span>
+                            Presupuesto: {t.budget_month}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setTransactionToSplit(t);
+                            setIsSplitModalOpen(true);
+                          }}
+                          className="neu-button px-3.5 py-2 rounded-xl flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-primary"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">content_cut</span>
+                          Dividir
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setTransactionToEdit(t);
+                            setIsEditTransactionModalOpen(true);
+                          }}
+                          className="neu-button px-3.5 py-2 rounded-xl flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-primary-dark"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">edit</span>
+                          Editar
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div className="cursor-pointer flex-1 min-w-0" onClick={() => { setTransactionToEdit(t); setIsEditTransactionModalOpen(true); }}>
-                  <div className="flex items-center gap-2 mb-1">
-                    <p className="font-bold text-slate-800 text-lg truncate tracking-tight">
-                      {t.custom_description || t.original_description}
+
+                {/* Vista Desktop Completa (editar solo desde el botón lápiz) */}
+                <div className="hidden sm:flex sm:items-center justify-between p-5 gap-4">
+                  <div className="flex items-center gap-5 flex-1 min-w-0">
+                    <div className={`w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center text-2xl shadow-sm ${t.category?.color ? t.category.color : 'bg-slate-100 text-slate-400'}`}>
+                      {t.category?.icon && iconMap[t.category.icon] ? iconMap[t.category.icon] : <span className="material-symbols-outlined text-3xl">payments</span>}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <p className="font-bold text-slate-800 text-lg truncate tracking-tight">
+                          {t.custom_description || t.original_description}
+                        </p>
+
+                        {t.is_split && (
+                          <span className="px-2 py-0.5 bg-blue-50 text-blue-600 text-[8px] font-black uppercase tracking-widest rounded-lg border border-blue-100 shrink-0">Dividido</span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3 text-[10px] text-slate-400 font-black uppercase tracking-widest">
+                        <span className="flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-sm">sell</span>
+                          {t.category?.name || 'General'}
+                        </span>
+                        <span className="text-slate-200">•</span>
+                        <span className="flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-sm">event</span>
+                          {formattedDate}
+                        </span>
+                        <span className="text-slate-200">•</span>
+                        <span className="truncate flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-sm">account_balance_wallet</span>
+                          {t.account?.name || 'Cuenta General'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-3 w-64">
+                    <p className={`font-black text-xl whitespace-nowrap tracking-tight ${t.type === 'ingreso' ? 'text-emerald-600' : 'text-slate-800'}`}>
+                      {t.type === 'ingreso' ? '+' : '-'}{formattedAmount}
                     </p>
-
-                    {t.is_split && (
-                      <span className="px-2 py-0.5 bg-blue-50 text-blue-600 text-[8px] font-black uppercase tracking-widest rounded-lg border border-blue-100 shrink-0">Dividido</span>
-                    )}
-                  </div>
-                  <div className="flex items-start flex-col sm:flex-row sm:items-center gap-3 text-[10px] text-slate-400 font-black uppercase tracking-widest">
-                    <span className="flex items-center gap-1.5">
-                      <span className="material-symbols-outlined text-sm">sell</span>
-                      {t.category?.name || 'General'}
-                    </span>
-                    <span className="hidden sm:block text-slate-200">•</span>
-                    <span className="flex items-center gap-1.5">
-                      <span className="material-symbols-outlined text-sm">event</span>
-                      {t.date && typeof t.date === 'string' ? new Date(t.date.split('T')[0] + 'T00:00:00').toLocaleDateString() : 'N/A'}
-                    </span>
-                    <span className="hidden sm:block text-slate-200">•</span>
-                    <span className="truncate flex items-center gap-1.5">
-                      <span className="material-symbols-outlined text-sm">account_balance_wallet</span>
-                      {t.account?.name || 'Cuenta General'}
-                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => { setTransactionToSplit(t); setIsSplitModalOpen(true); }}
+                        title="Dividir transacción"
+                        className="neu-button w-10 h-10 rounded-xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all text-slate-400 hover:text-primary"
+                      >
+                        <span className="material-symbols-outlined text-[20px]">content_cut</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setTransactionToEdit(t); setIsEditTransactionModalOpen(true); }}
+                        title="Editar movimiento"
+                        className="neu-button w-10 h-10 rounded-xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all text-slate-400 hover:text-primary-dark"
+                      >
+                        <span className="material-symbols-outlined text-[20px]">edit</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
-
-              <div className="flex items-center justify-between sm:justify-end gap-3 sm:w-64 pl-20 sm:pl-0">
-                <p className={`font-black text-xl whitespace-nowrap tracking-tight ${t.type === 'ingreso' ? 'text-emerald-600' : 'text-slate-800'}`}>
-                  {t.type === 'ingreso' ? '+' : '-'}{new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', minimumFractionDigits: 0 }).format(Math.abs(t.amount))}
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => { setTransactionToSplit(t); setIsSplitModalOpen(true); }}
-                    title="Dividir transacción"
-                    className="neu-button w-10 h-10 rounded-xl flex items-center justify-center opacity-100 sm:opacity-0 group-hover:opacity-100 transition-all text-slate-400 hover:text-primary"
-                  >
-                    <span className="material-symbols-outlined text-[20px]">content_cut</span>
-                  </button>
-                  <button
-                    onClick={() => { setTransactionToEdit(t); setIsEditTransactionModalOpen(true); }}
-                    className="neu-button w-10 h-10 rounded-xl flex items-center justify-center opacity-100 sm:opacity-0 group-hover:opacity-100 transition-all text-slate-400 hover:text-primary-dark"
-                  >
-                    <span className="material-symbols-outlined text-[20px]">edit</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          )))}
+            );
+          }))}
 
         {/* Empty State */}
         {filteredTransactions.length === 0 && (

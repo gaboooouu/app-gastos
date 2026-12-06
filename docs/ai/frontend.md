@@ -22,6 +22,7 @@
                         /admin          → <AdminRoute><AdminDashboard/></AdminRoute>
                      </Routes></main>
                      <MobileNavbar/>   (barra inferior móvil: / cuentas transacciones presupuesto ajustes)
+                     <QuickAddTransaction/> (botón flotante global '+' arriba de AiChat)
                      <AiChat/>         (widget flotante global, NO es una ruta)
                    </PinLock></ProtectedRoute>
 ```
@@ -58,10 +59,10 @@
 
 | Página | Líneas | Propósito | API |
 |---|---|---|---|
-| **Dashboard.jsx** | ~515 | Saludo, saldo total, barra de "Límite semanal para ocio" (editable), carrusel de cuentas, últimos 6 movimientos (excluye hijas de split) | GET `/balance/total`, `/accounts`, `/transactions`, `/settings`; POST `/settings {weekly_free_limit}`; DELETE `/accounts/:id` (doble confirmación, borra movimientos) |
+| **Dashboard.jsx** | ~525 | Saludo, saldo total, barra de "Límite semanal para ocio" (editable), carrusel de cuentas (`snap-start`, resetea scroll a 0), últimos 6 movimientos (excluye hijas de split) | GET `/balance/total`, `/accounts`, `/transactions`, `/settings`; POST `/settings {weekly_free_limit}`; DELETE `/accounts/:id` (doble confirmación, borra movimientos) |
 | **Accounts.jsx** | ~186 | Grilla de cuentas con saldo total en el cliente, crear/editar/eliminar (doble confirmación) | GET `/accounts`, DELETE `/accounts/:id` (doble confirmación, borra los movimientos) |
-| **Transactions.jsx** | ~409 | Historial con búsqueda y filtros (tipo, cuenta, categoría o "sin categoría", rango de fechas), paginación en el cliente (15 + "Ver más"), editar y dividir | GET `/transactions`, `/accounts`, `/categories`. Oculta las hijas (`!t.parent_id`) |
-| **Budget.jsx** | ~672 (la más compleja) | Presupuesto mensual: navegación de mes (flechas + selector), tabla de grupos e ítems (sticky), estimado/real/diferencia, toggle Pagado/Pendiente, notas inline, historial, reordenar grupos, importar | GET `/budget?month=`, `/categories`; POST `/budget/groups`, `/budget/items` (desde 3 lugares con el payload completo), `/budget/import`; DELETE `/budget/items/:id` |
+| **Transactions.jsx** | ~540 | Historial con búsqueda y filtros (`SearchableSelect` en cuenta/categoría), paginación en el cliente (15 + "Ver más"), tarjetas compactas expandibles en mobile (edición solo desde lápiz) | GET `/transactions`, `/accounts`, `/categories`. Oculta las hijas (`!t.parent_id`) |
+| **Budget.jsx** | ~990 (la más compleja) | Presupuesto mensual: comparativo **Liquidez vs Por Pagar** (por total o cuenta), tarjetas en mobile (`md:hidden`) y tabla sticky en desktop (`hidden md:block`), recarga silenciosa (`silent: true`) para preservar scroll tras mutaciones, buscador de categorías/grupos en modal | GET `/budget?month=`, `/categories`, `/accounts`; POST `/budget/groups`, `/budget/items`, `/budget/import`; DELETE `/budget/items/:id` |
 | **Reports.jsx** | ~295 | Gráficos recharts: torta de gasto por categoría, barras de uso de cuentas, ingresos vs gastos. Filtro de fechas: all/7days/30days (por defecto)/1year/custom | GET `/transactions`, `/accounts` |
 | **Settings.jsx** | ~393 | Límite semanal, emails de alerta, PIN (4 dígitos), borrar por fechas, "Zona peligrosa" (reset de datos, borrar cuenta) | GET/POST `/settings`, POST `/settings/delete-by-date`, DELETE `/settings/reset`, DELETE `/auth/delete-account` |
 | **AiChat.jsx** | ~427 | Chat flotante (FAB). Pantalla completa en móvil, panel de 400×600 en desktop. Grabación de voz con `MediaRecorder` (webm, fallback mp4) | GET/DELETE `/ia/chat/history`, POST `/ia/chat` (FormData) |
@@ -81,9 +82,11 @@
 
 | Componente | Props | API / notas |
 |---|---|---|
-| `TransactionModal` | `isOpen, onClose, accounts, onSuccess, onOpenNewCategory, categoryUpdateHash` | GET `/categories`; POST `/transactions` con `{account_id, amount, date, original_description, custom_description (=misma desc), type, category_id, budget_month}`. Tiene selector de categoría con dropdown propio (click-outside) |
-| `EditTransactionModal` | `isOpen, onClose, transaction, accounts, onSuccess, onOpenNewCategory, categoryUpdateHash` | PUT `/transactions/:id` (edita todos los campos; monto deshabilitado si `is_split`). DELETE `/transactions/:id` |
-| `SplitTransactionModal` | `isOpen, onClose, transaction, categories, onSplitSuccess` | Si ya está dividida, carga las hijas con GET `/transactions?parent_id=`. "Cargar historia": GET `/transactions/history/splits?description=`. Valida diferencia ≤ 0,01 y luego POST `/transactions/:id/split {splits}` |
+| `SearchableSelect` | `options, value, onChange, placeholder?, searchPlaceholder?, emptyOptions?, buttonClassName?, dropdownClassName?` | Selector desplegable reutilizable con buscador (ignora tildes/mayúsculas) y dirección automática arriba/abajo |
+| `QuickAddTransaction` | — | Botón flotante global `+` sobre `AiChat`; carga `/accounts`, abre `TransactionModal` + `CategoriesModal` y emite `transaction-updated` |
+| `TransactionModal` | `isOpen, onClose, accounts, onSuccess, onOpenNewCategory, categoryUpdateHash` | GET `/categories`; POST `/transactions`. Usa `SearchableSelect` en cuenta y buscador en dropdown de categoría |
+| `EditTransactionModal` | `isOpen, onClose, transaction, accounts, onSuccess, onOpenNewCategory, categoryUpdateHash` | PUT `/transactions/:id` (monto deshabilitado si `is_split`); DELETE `/transactions/:id`. Usa `SearchableSelect` en cuenta y buscador en categoría |
+| `SplitTransactionModal` | `isOpen, onClose, transaction, categories, onSplitSuccess` | Si ya está dividida, carga las hijas con GET `/transactions?parent_id=`. "Cargar historia": GET `/transactions/history/splits?description=`. Usa `SearchableSelect` en categoría por parte |
 | `AccountModal` | `isOpen, onClose, onSuccess` | POST `/accounts` |
 | `EditAccountModal` | `isOpen, onClose, account, onSuccess` | PUT `/accounts/:id {name, balance}` |
 | `CategoriesModal` | `isOpen, onClose, onSuccess, zIndexClass='z-[60]'` | Crea una categoría: POST `/categories {name, icon, color, budget_type}`. Selector de 20 iconos Fa y colores |
