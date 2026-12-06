@@ -9,6 +9,7 @@ import EditTransactionModal from '../components/EditTransactionModal';
 import SplitTransactionModal from '../components/SplitTransactionModal';
 import Skeleton from '../components/Skeleton';
 import SearchableSelect from '../components/SearchableSelect';
+import { formatCLP } from '../utils/currency';
 
 import { FaHamburger, FaCar, FaGamepad, FaHome, FaDog, FaGift, FaHeartbeat, FaCoffee, FaShoppingBag, FaPlane, FaUtensils, FaTshirt, FaGasPump, FaGraduationCap, FaDumbbell, FaBaby, FaBus, FaTools, FaPhone, FaWifi } from 'react-icons/fa';
 
@@ -157,7 +158,7 @@ export default function Transactions() {
   const visibleTransactions = filteredTransactions.slice(0, visibleCount);
 
   const totalBalance = accounts.reduce((acc, curr) => acc + Number(curr.balance || 0), 0);
-  const totalBalanceStr = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', minimumFractionDigits: 0 }).format(totalBalance);
+  const totalBalanceStr = formatCLP(totalBalance);
 
   return (
     <div className="max-w-7xl mx-auto pb-20">
@@ -308,11 +309,7 @@ export default function Transactions() {
             const formattedDate = t.date && typeof t.date === 'string'
               ? new Date(t.date.split('T')[0] + 'T00:00:00').toLocaleDateString()
               : 'N/A';
-            const formattedAmount = new Intl.NumberFormat('es-CL', {
-              style: 'currency',
-              currency: 'CLP',
-              minimumFractionDigits: 0
-            }).format(Math.abs(t.amount));
+            const formattedAmount = formatCLP(Math.abs(t.amount));
 
             return (
               <div key={t.id} className="neu-card rounded-2xl sm:rounded-[2rem] border border-white/50 transition-all group hover:sm:translate-y-[-4px]">

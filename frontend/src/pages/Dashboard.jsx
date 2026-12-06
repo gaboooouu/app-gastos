@@ -11,6 +11,8 @@ import EditTransactionModal from '../components/EditTransactionModal';
 import { FaHamburger, FaCar, FaGamepad, FaHome, FaDog, FaGift, FaHeartbeat, FaCoffee, FaShoppingBag, FaPlane, FaUtensils, FaTshirt, FaGasPump, FaGraduationCap, FaDumbbell, FaBaby, FaBus, FaTools, FaPhone, FaWifi } from 'react-icons/fa';
 import Skeleton from '../components/Skeleton';
 import { useAuth } from '../context/AuthContext';
+import CurrencyInput from '../components/CurrencyInput';
+import { formatCLP } from '../utils/currency';
 
 const iconMap = {
   FaHamburger: <FaHamburger />,
@@ -199,10 +201,12 @@ export default function Dashboard() {
   }, [transactions, weeklyFreeLimit]);
 
   const saveWeeklyLimit = async () => {
+    const limitVal = Number(tempLimit) || 0;
     try {
-      await apiClient.post('/settings', { weekly_free_limit: tempLimit });
-      setWeeklyFreeLimit(tempLimit);
-      localStorage.setItem('weeklyFreeLimit', tempLimit);
+      await apiClient.post('/settings', { weekly_free_limit: limitVal });
+      setWeeklyFreeLimit(limitVal);
+      setTempLimit(limitVal);
+      localStorage.setItem('weeklyFreeLimit', limitVal);
       setIsEditingLimit(false);
       toast.success('Límite semanal actualizado');
     } catch (error) {
@@ -211,7 +215,7 @@ export default function Dashboard() {
     }
   };
 
-  const totalBalanceStr = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(balance.total);
+  const totalBalanceStr = formatCLP(balance.total);
 
   return (
     <div className="max-w-7xl mx-auto">
@@ -261,20 +265,20 @@ export default function Dashboard() {
                     Límite Semanal para Ocio
                   </h3>
                   <div className="text-2xl font-black text-slate-700">
-                    {new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(spentThisWeek)}
+                    {formatCLP(spentThisWeek)}
                     <span className="text-sm font-bold text-slate-400 ml-1">
-                      / {new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(weeklyFreeLimit)}
+                      / {formatCLP(weeklyFreeLimit)}
                     </span>
                   </div>
                 </div>
 
                 {isEditingLimit ? (
                   <div className="flex items-center gap-2">
-                    <input
-                      type="number"
+                    <CurrencyInput
                       value={tempLimit}
-                      onChange={(e) => setTempLimit(Number(e.target.value))}
-                      className="neu-input w-28 px-3 py-2 rounded-lg text-sm font-bold text-slate-700"
+                      onChange={setTempLimit}
+                      className="neu-input w-32 px-3 py-2 rounded-lg text-sm font-bold text-slate-700"
+                      placeholder="$50.000"
                     />
                     <button onClick={saveWeeklyLimit} className="text-primary-dark hover:text-primary transition-colors p-1">
                       <span className="material-symbols-outlined text-xl">check_circle</span>
@@ -302,7 +306,7 @@ export default function Dashboard() {
                 <div className="absolute top-0 bottom-0 left-[90%] w-px bg-red-500/50 z-20"></div>
               </div>
               <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-2 px-1 text-right">
-                {percentage >= 100 ? '¡Límite Excedido!' : `Quedan ${new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(Math.max(0, weeklyFreeLimit - spentThisWeek))}`}
+                {percentage >= 100 ? '¡Límite Excedido!' : `Quedan ${formatCLP(Math.max(0, weeklyFreeLimit - spentThisWeek))}`}
               </p>
             </div>
           </div>
@@ -375,7 +379,7 @@ export default function Dashboard() {
                   <div>
                     <p className="text-slate-400 text-xs font-bold uppercase tracking-wider">{acc.name}</p>
                     <p className="text-2xl font-black mt-1 text-slate-800">
-                      {new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(acc.balance || 0)}
+                      {formatCLP(acc.balance || 0)}
                     </p>
                   </div>
                 </div>
@@ -446,7 +450,7 @@ export default function Dashboard() {
                   </div>
                   <div className="flex items-center gap-6">
                     <p className={`font-black ${t.type === 'ingreso' ? 'text-primary-dark' : 'text-slate-800'}`}>
-                      {t.type === 'ingreso' ? '+' : '-'}{new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(Math.abs(t.amount))}
+                      {t.type === 'ingreso' ? '+' : '-'}{formatCLP(Math.abs(t.amount))}
                     </p>
                     <button
                       onClick={() => { setTransactionToEdit(t); setIsEditTransactionModalOpen(true); }}

@@ -4,6 +4,7 @@ import apiClient from '../api/axios';
 import AccountModal from '../components/AccountModal';
 import EditAccountModal from '../components/EditAccountModal';
 import Skeleton from '../components/Skeleton';
+import { formatCLP } from '../utils/currency';
 
 export default function Accounts() {
   const [accounts, setAccounts] = useState([]);
@@ -53,7 +54,7 @@ export default function Accounts() {
   };
 
   const totalBalance = accounts.reduce((acc, curr) => acc + Number(curr.balance || 0), 0);
-  const totalBalanceStr = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(totalBalance);
+  const totalBalanceStr = formatCLP(totalBalance);
 
   return (
     <div className="max-w-7xl mx-auto pb-10">
@@ -150,7 +151,7 @@ export default function Accounts() {
             <div className="pt-2 border-t border-slate-100/60 flex justify-between items-end">
               <div>
                  <p className="text-2xl font-black mt-1 text-slate-800">
-                    {new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(acc.balance || 0)}
+                    {formatCLP(acc.balance || 0)}
                   </p>
               </div>
             </div>

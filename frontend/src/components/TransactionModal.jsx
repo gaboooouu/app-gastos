@@ -26,6 +26,8 @@ const iconMap = {
 };
 import apiClient from '../api/axios';
 import SearchableSelect from './SearchableSelect';
+import CurrencyInput from './CurrencyInput';
+import { formatCLP } from '../utils/currency';
 
 const normalizeText = (str) =>
   (str || '')
@@ -96,7 +98,8 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
       toast.error('Debes seleccionar una cuenta.');
       return;
     }
-    if (!amount || parseFloat(amount) <= 0) {
+    const amountVal = Number(amount) || 0;
+    if (!amountVal || amountVal <= 0) {
       toast.error('Ingresa un monto válido mayor a 0.');
       return;
     }
@@ -106,11 +109,11 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
     }
 
     setLoading(true);
-    console.log('Enviando transacción:', { account_id: parseInt(accountId), amount: parseFloat(amount), description, budgetMonth });
+    console.log('Enviando transacción:', { account_id: parseInt(accountId), amount: amountVal, description, budgetMonth });
     try {
       await apiClient.post('/transactions', {
         account_id: parseInt(accountId),
-        amount: parseFloat(amount),
+        amount: amountVal,
         date: date,
         original_description: description.trim(),
         custom_description: description.trim(),
@@ -182,7 +185,7 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
                 options={accounts.map(acc => ({
                   value: acc.id.toString(),
                   label: acc.name,
-                  sublabel: new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(acc.balance || 0),
+                  sublabel: formatCLP(acc.balance || 0),
                 }))}
                 value={accountId}
                 onChange={(val) => setAccountId(val)}
@@ -205,12 +208,11 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
 
             <div className="flex flex-col gap-2">
               <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Monto</label>
-              <input 
-                type="number" 
+              <CurrencyInput
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="neu-input w-full p-[10px] rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/50"
-                placeholder="Ej. 15000"
+                onChange={setAmount}
+                className="neu-input w-full p-[10px] rounded-xl text-slate-700 font-bold focus:outline-none focus:ring-2 focus:ring-primary/50"
+                placeholder="Ej. $15.000"
               />
             </div>
 

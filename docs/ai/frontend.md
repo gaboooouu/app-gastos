@@ -82,6 +82,7 @@
 
 | Componente | Props | API / notas |
 |---|---|---|
+| `CurrencyInput` | `value, onChange, placeholder?, className?, disabled?, required?, allowNegative?` | Input monetario CLP (`inputMode="numeric"`): formatea `$15.000` en vivo, elimina ceros iniciales y no muestra decimales |
 | `SearchableSelect` | `options, value, onChange, placeholder?, searchPlaceholder?, emptyOptions?, buttonClassName?, dropdownClassName?` | Selector desplegable reutilizable con buscador (ignora tildes/mayúsculas) y dirección automática arriba/abajo |
 | `QuickAddTransaction` | — | Botón flotante global `+` sobre `AiChat`; carga `/accounts`, abre `TransactionModal` + `CategoriesModal` y emite `transaction-updated` |
 | `TransactionModal` | `isOpen, onClose, accounts, onSuccess, onOpenNewCategory, categoryUpdateHash` | GET `/categories`; POST `/transactions`. Usa `SearchableSelect` en cuenta y buscador en dropdown de categoría |
@@ -106,7 +107,7 @@
   - UI general: `<span className="material-symbols-outlined">icon_name</span>` (fuente cargada por CDN en `index.html`).
   - Categorías: `iconMap` con 20 iconos de `react-icons/fa`, **duplicado** en Dashboard, Transactions y 6 modales (Transaction, EditTransaction, Split, Categories, CategoryList, EditCategory). Si el icono no está en el mapa, se muestra el Material Symbol `work`.
 - **Toasts:** `import toast from 'react-hot-toast'`.
-- **Moneda:** `Intl.NumberFormat('es-CL', {style:'currency', currency:'CLP'})`, inline o en un `formatCurrency` local. No hay un util compartido.
+- **Moneda:** helper compartido `formatCLP` en `src/utils/currency.js` (CLP sin decimales) e input `CurrencyInput` para montos.
 - **Fechas:** para evitar el corrimiento por zona horaria se usa `t.date.split('T')[0] + 'T00:00:00'`. Reports no lo hace.
 - **Responsive:** mobile-first con breakpoint `lg` para el layout (Sidebar fijo en desktop, header y barra inferior en móvil). Las acciones de fila se ven siempre en móvil y solo al hacer hover en desktop.
 - **Modales:** `fixed inset-0` con backdrop `bg-slate-900/50 backdrop-blur-sm`. z-index entre `z-50` y `z-[120]`. Los modales anidados (crear categoría desde otro modal) usan `zIndexClass`.

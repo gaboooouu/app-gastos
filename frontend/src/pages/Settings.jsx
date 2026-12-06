@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import toast from 'react-hot-toast';
 import apiClient from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import CurrencyInput from '../components/CurrencyInput';
 
 export default function Settings() {
   const [startDate, setStartDate] = useState('');
@@ -61,8 +62,9 @@ export default function Settings() {
 
     setSavingSettings(true);
     try {
+      const normalizedLimit = String(Number(weeklyLimit) || 0);
       const payload = {
-        weekly_free_limit: weeklyLimit,
+        weekly_free_limit: normalizedLimit,
         notification_email: notiEmail,
         email_notifications_enabled: String(emailEnabled),
         pin_lock_enabled: String(pinEnabled),
@@ -72,7 +74,7 @@ export default function Settings() {
       }
 
       await apiClient.post('/settings', payload);
-      localStorage.setItem('weeklyFreeLimit', weeklyLimit);
+      localStorage.setItem('weeklyFreeLimit', normalizedLimit);
       localStorage.setItem('pin_lock_enabled', String(pinEnabled));
       localStorage.removeItem('pin_lock_code');
       if (pinCode.length === 4) {
@@ -176,12 +178,11 @@ export default function Settings() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="col-span-1">
                 <label className="text-xs font-bold text-slate-400 uppercase tracking-widest pl-1 mb-1 block">Límite Semanal Libre (CLP)</label>
-                <input
-                  type="number"
+                <CurrencyInput
                   value={weeklyLimit}
-                  onChange={(e) => setWeeklyLimit(e.target.value)}
-                  className="neu-input w-full p-4 rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/50"
-                  placeholder="Ej. 50000"
+                  onChange={setWeeklyLimit}
+                  className="neu-input w-full p-4 rounded-xl text-slate-700 font-bold focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  placeholder="Ej. $50.000"
                 />
               </div>
               <div className="col-span-1">

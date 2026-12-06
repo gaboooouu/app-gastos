@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import apiClient from '../api/axios';
+import { formatCLP } from '../utils/currency';
 import { 
   PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer
 } from 'recharts';
@@ -129,9 +130,7 @@ export default function Reports() {
   }, [filteredTransactions]);
 
   // Formateador moneda para los tooltips
-  const formatCurrency = (value) => {
-    return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(value);
-  };
+  const formatCurrency = (value) => formatCLP(value);
 
   if (loading) {
     return (

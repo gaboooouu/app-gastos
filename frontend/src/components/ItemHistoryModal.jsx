@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import apiClient from '../api/axios';
 import Skeleton from './Skeleton';
+import { formatCLP } from '../utils/currency';
 
 export default function ItemHistoryModal({ isOpen, onClose, concept, budgetGroupId }) {
   const [historyData, setHistoryData] = useState([]);
@@ -37,7 +38,7 @@ export default function ItemHistoryModal({ isOpen, onClose, concept, budgetGroup
 
   if (!isOpen) return null;
 
-  const formatCurrency = (val) => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', minimumFractionDigits: 0 }).format(val);
+  const formatCurrency = (val) => formatCLP(val);
 
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {

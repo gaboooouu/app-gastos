@@ -17,6 +17,6 @@
 | Prio | Problema | Ubicación |
 |---|---|---|
 | 🟡 | El saldo total se calcula de 2 formas: `/balance/total` (Dashboard) y la suma en el cliente (Accounts, Transactions). | `Dashboard.jsx`, `Accounts.jsx`, `Transactions.jsx` |
-| 🟡 | Hay lógica duplicada: `iconMap` (8 archivos), `formatCurrency`, el comparador de orden por fecha, el patrón `fetchData` + listener, y el payload de upsert de ítem (3 veces en Budget). | varios |
+| 🟡 | Hay lógica duplicada: `iconMap` (8 archivos), el comparador de orden por fecha, el patrón `fetchData` + listener, y el payload de upsert de ítem (3 veces en Budget). | varios |
 | 🟡 | Los dropdowns de acciones en tarjetas de cuentas (`Accounts`, `Dashboard`) y categorías (`CategoryListModal`) no se cierran al hacer clic afuera. | `Accounts.jsx`, `Dashboard.jsx`, `CategoryListModal.jsx` |
 | 🟡 | Tailwind tiene `darkMode: 'class'`, pero no hay modo oscuro implementado. | `tailwind.config.js` |

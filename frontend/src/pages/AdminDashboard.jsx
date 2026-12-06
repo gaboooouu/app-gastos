@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import apiClient from '../api/axios';
 import Skeleton from '../components/Skeleton';
 import { useAuth } from '../context/AuthContext';
+import { formatCLP } from '../utils/currency';
 
 export default function AdminDashboard() {
   const { user: currentUser } = useAuth();
@@ -109,9 +110,7 @@ export default function AdminDashboard() {
     );
   }, [users, searchTerm]);
 
-  const formatCurrency = (val) => {
-    return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', minimumFractionDigits: 0 }).format(val);
-  };
+  const formatCurrency = (val) => formatCLP(val);
 
   return (
     <div className="max-w-7xl mx-auto pb-20 animate-in fade-in duration-500">

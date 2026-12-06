@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
 import apiClient from '../api/axios';
+import CurrencyInput from './CurrencyInput';
 
 export default function AccountModal({ isOpen, onClose, onSuccess }) {
   const [name, setName] = useState('');
@@ -61,12 +62,12 @@ export default function AccountModal({ isOpen, onClose, onSuccess }) {
           
           <div className="flex flex-col gap-2">
             <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Saldo Inicial (Opcional)</label>
-            <input 
-              type="number" 
+            <CurrencyInput
               value={balance}
-              onChange={(e) => setBalance(e.target.value)}
-              className="neu-input w-full p-4 rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-300"
-              placeholder="Ej. 50000"
+              onChange={setBalance}
+              allowNegative
+              className="neu-input w-full p-4 rounded-xl text-slate-700 font-bold focus:outline-none focus:ring-2 focus:ring-slate-300"
+              placeholder="Ej. $50.000"
             />
           </div>
 

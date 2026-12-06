@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import toast from 'react-hot-toast';
 import apiClient from '../api/axios';
+import CurrencyInput from './CurrencyInput';
 
 export default function ImportBudgetModal({ isOpen, onClose, onSuccess, month }) {
   const [file, setFile] = useState(null);
@@ -146,10 +147,6 @@ export default function ImportBudgetModal({ isOpen, onClose, onSuccess, month })
     onClose();
   };
 
-  const formatCurrency = (val) => {
-    return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(val);
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300">
       <div className={`bg-[#F0F2F5] rounded-[2.5rem] p-8 relative shadow-2xl border border-white transition-all duration-300 w-full ${step === 1 ? 'max-w-md' : 'max-w-4xl'}`}>
@@ -288,19 +285,19 @@ export default function ImportBudgetModal({ isOpen, onClose, onSuccess, month })
                         />
                       </td>
                       <td className="px-6 py-2 text-right">
-                        <input 
-                          type="number"
+                        <CurrencyInput
                           value={item.estimado}
-                          onChange={(e) => handleFieldChange(index, 'estimado', e.target.value)}
-                          className="w-24 bg-transparent focus:bg-white text-right outline-none p-1.5 rounded-lg border border-transparent focus:border-slate-200 font-black text-slate-800 text-sm"
+                          onChange={(val) => handleFieldChange(index, 'estimado', val)}
+                          className="w-28 bg-transparent focus:bg-white text-right outline-none p-1.5 rounded-lg border border-transparent focus:border-slate-200 font-black text-slate-800 text-sm"
+                          placeholder="$0"
                         />
                       </td>
                       <td className="px-6 py-2 text-right">
-                        <input 
-                          type="number"
+                        <CurrencyInput
                           value={item.real}
-                          onChange={(e) => handleFieldChange(index, 'real', e.target.value)}
-                          className="w-24 bg-transparent focus:bg-white text-right outline-none p-1.5 rounded-lg border border-transparent focus:border-slate-200 font-black text-emerald-600 text-sm"
+                          onChange={(val) => handleFieldChange(index, 'real', val)}
+                          className="w-28 bg-transparent focus:bg-white text-right outline-none p-1.5 rounded-lg border border-transparent focus:border-slate-200 font-black text-emerald-600 text-sm"
+                          placeholder="$0"
                         />
                       </td>
                       <td className="px-6 py-2 text-center">

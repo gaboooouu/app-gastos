@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import apiClient from '../api/axios';
 import SearchableSelect from './SearchableSelect';
+import CurrencyInput from './CurrencyInput';
+import { formatCLP } from '../utils/currency';
 import { FaHamburger, FaCar, FaGamepad, FaHome, FaDog, FaGift, FaHeartbeat, FaCoffee, FaShoppingBag, FaPlane, FaUtensils, FaTshirt, FaGasPump, FaGraduationCap, FaDumbbell, FaBaby, FaBus, FaTools, FaPhone, FaWifi } from 'react-icons/fa';
 
 const iconMap = {
@@ -42,7 +44,7 @@ export default function SplitTransactionModal({ isOpen, onClose, transaction, ca
           const res = await apiClient.get(`/transactions?parent_id=${transaction.id}`);
           if (res.data && res.data.length > 0) {
             setSplits(res.data.map(s => ({
-              amount: Math.abs(s.amount),
+              amount: Math.round(Math.abs(Number(s.amount || 0))),
               custom_description: s.custom_description,
               category_id: s.category_id || ''
             })));
@@ -66,7 +68,7 @@ export default function SplitTransactionModal({ isOpen, onClose, transaction, ca
   const difference = totalAmount - currentTotal;
 
   const handleAddSplit = () => {
-    setSplits([...splits, { amount: 0, custom_description: '', category_id: transaction.category_id || '' }]);
+    setSplits([...splits, { amount: '', custom_description: '', category_id: transaction.category_id || '' }]);
   };
 
   const handleRemoveSplit = (index) => {
@@ -86,7 +88,7 @@ export default function SplitTransactionModal({ isOpen, onClose, transaction, ca
       const res = await apiClient.get(`/transactions/history/splits?description=${encodeURIComponent(transaction.original_description || '')}`);
       if (res.data && res.data.length > 0) {
         setSplits(res.data.map(h => ({
-          amount: Math.abs(h.amount),
+          amount: Math.round(Math.abs(Number(h.amount || 0))),
           custom_description: h.custom_description,
           category_id: h.category_id || ''
         })));
@@ -113,7 +115,8 @@ export default function SplitTransactionModal({ isOpen, onClose, transaction, ca
     }
 
     try {
-      await apiClient.post(`/transactions/${transaction.id}/split`, { splits });
+      const normalizedSplits = splits.map(s => ({ ...s, amount: Number(s.amount) || 0 }));
+      await apiClient.post(`/transactions/${transaction.id}/split`, { splits: normalizedSplits });
       toast.success('Transacción dividida correctamente.');
       onSplitSuccess();
       onClose();
@@ -165,7 +168,7 @@ export default function SplitTransactionModal({ isOpen, onClose, transaction, ca
             <div className="text-right flex flex-col items-end">
               <label className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-1.5 block">Total a Repartir</label>
               <p className="text-xl font-black text-slate-800 tracking-tight leading-none">
-                {new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', minimumFractionDigits: 0 }).format(totalAmount)}
+                {formatCLP(totalAmount)}
               </p>
             </div>
           </div>
@@ -202,11 +205,11 @@ export default function SplitTransactionModal({ isOpen, onClose, transaction, ca
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1 mb-1 block">Monto</label>
-                    <input 
-                      type="number" 
+                    <CurrencyInput
                       value={split.amount}
-                      onChange={(e) => handleSplitChange(index, 'amount', e.target.value)}
+                      onChange={(val) => handleSplitChange(index, 'amount', val)}
                       className="neu-input w-full px-4 py-3 rounded-xl text-slate-700 font-bold outline-none"
+                      placeholder="$0"
                     />
                   </div>
                   <div>
@@ -253,7 +256,7 @@ export default function SplitTransactionModal({ isOpen, onClose, transaction, ca
           <div className="flex justify-between items-center px-2">
             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Diferencia:</span>
             <span className={`text-lg font-black tracking-tight ${Math.abs(difference) < 0.01 ? 'text-emerald-500' : 'text-red-500'}`}>
-              {new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', minimumFractionDigits: 0 }).format(difference)}
+              {formatCLP(difference)}
             </span>
           </div>
           

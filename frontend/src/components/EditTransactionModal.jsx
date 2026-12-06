@@ -26,6 +26,8 @@ const iconMap = {
 };
 import apiClient from '../api/axios';
 import SearchableSelect from './SearchableSelect';
+import CurrencyInput from './CurrencyInput';
+import { formatCLP } from '../utils/currency';
 
 const normalizeText = (str) =>
   (str || '')
@@ -80,7 +82,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, acc
   useEffect(() => {
     if (isOpen && transaction) {
       setType(transaction.type || 'gasto');
-      setAmount(transaction.amount ? Math.abs(transaction.amount) : '');
+      setAmount(transaction.amount ? Math.round(Math.abs(Number(transaction.amount))) : '');
       setDate(transaction.date ? transaction.date.split('T')[0] : '');
       setDescription(transaction.custom_description || transaction.original_description || '');
       setAccountId(transaction.account_id ? transaction.account_id.toString() : '');
@@ -103,7 +105,8 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, acc
       toast.error('Debes seleccionar una cuenta.');
       return;
     }
-    if (!amount || parseFloat(amount) <= 0) {
+    const amountVal = Number(amount) || 0;
+    if (!amountVal || amountVal <= 0) {
       toast.error('Ingresa un monto válido mayor a 0.');
       return;
     }
@@ -116,7 +119,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, acc
         budget_month: budgetMonth || null,
         date: date,
         account_id: parseInt(accountId),
-        amount: parseFloat(amount),
+        amount: amountVal,
         type: type,
       };
 
@@ -197,7 +200,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, acc
               options={accounts.map(acc => ({
                 value: acc.id.toString(),
                 label: acc.name,
-                sublabel: new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(acc.balance || 0),
+                sublabel: formatCLP(acc.balance || 0),
               }))}
               value={accountId}
               onChange={(val) => setAccountId(val)}
@@ -210,13 +213,12 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, acc
           {/* Monto */}
           <div className="flex flex-col gap-2">
             <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Monto</label>
-            <input 
-              type="number" 
+            <CurrencyInput
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={setAmount}
               disabled={transaction.is_split}
-              className={`neu-input w-full p-[10px] rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/50 ${transaction.is_split ? 'opacity-60 cursor-not-allowed' : ''}`}
-              placeholder="Ej. 15000"
+              className={`neu-input w-full p-[10px] rounded-xl text-slate-700 font-bold focus:outline-none focus:ring-2 focus:ring-primary/50 ${transaction.is_split ? 'opacity-60 cursor-not-allowed' : ''}`}
+              placeholder="Ej. $15.000"
             />
             {transaction.is_split && (
               <p className="text-[11px] text-slate-500 font-medium">El monto de un movimiento dividido se edita desde sus divisiones.</p>

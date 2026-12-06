@@ -7,6 +7,8 @@ import ImportBudgetModal from '../components/ImportBudgetModal';
 import ManageGroupsModal from '../components/ManageGroupsModal';
 import CategoriesModal from '../components/CategoriesModal';
 import SearchableSelect from '../components/SearchableSelect';
+import CurrencyInput from '../components/CurrencyInput';
+import { formatCLP } from '../utils/currency';
 
 const normalizeText = (str) =>
   (str || '')
@@ -98,7 +100,7 @@ export default function Budget() {
     setCategorySearch('');
     setFormData({
       id: null, concept: '', groupId: groupId || (budgetData[0]?.id || ''),
-      selectedCategoryIds: [], keyword: '', estimated: 0, real_manual: 0, status: 'Pendiente', notes: ''
+      selectedCategoryIds: [], keyword: '', estimated: '', real_manual: '', status: 'Pendiente', notes: ''
     });
     setIsModalOpen(true);
   };
@@ -112,8 +114,8 @@ export default function Budget() {
       groupId: group.id,
       selectedCategoryIds: item.categories?.map(c => c.id) || [], 
       keyword: item.keyword || '',
-      estimated: item.estimated, 
-      real_manual: item.real_manual || 0, 
+      estimated: item.estimated ? Math.round(Number(item.estimated)) : '', 
+      real_manual: item.real_manual ? Math.round(Number(item.real_manual)) : '', 
       status: item.status,
       notes: item.notes || ''
     });
@@ -162,8 +164,8 @@ export default function Budget() {
         id: formData.id,
         concept: formData.concept,
         budget_group_id: formData.groupId,
-        estimated: formData.estimated,
-        real_manual: formData.real_manual,
+        estimated: Number(formData.estimated) || 0,
+        real_manual: Number(formData.real_manual) || 0,
         status: formData.status,
         month: monthStr,
         keyword: formData.keyword,
@@ -265,7 +267,7 @@ export default function Budget() {
     }
   };
 
-  const formatCurrency = (val) => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', minimumFractionDigits: 0 }).format(val);
+  const formatCurrency = (val) => formatCLP(val);
 
   const totals = (budgetData || []).reduce((acc, g) => {
     (g.items || []).forEach(i => { 
@@ -304,7 +306,7 @@ export default function Budget() {
   const monthLabel = new Intl.DateTimeFormat('es-CL', { month: 'long', year: 'numeric' }).format(currentMonth);
 
   return (
-    <div className="flex flex-col gap-8 animate-in fade-in duration-500">
+    <div className="flex flex-col gap-5 sm:gap-8 animate-in fade-in duration-500">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-black text-slate-800 tracking-tight">Presupuesto Mensual</h1>
@@ -365,35 +367,41 @@ export default function Budget() {
             <button onClick={() => setCurrentMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))} className="hover:bg-white p-1 rounded-full text-slate-400 transition-colors"><span className="material-symbols-outlined text-sm">arrow_forward_ios</span></button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+        <div className="grid grid-cols-3 sm:flex sm:items-center gap-2 sm:gap-3 w-full md:w-auto">
           <button 
             onClick={() => setIsManageGroupsOpen(true)} 
-            className="neu-button px-4 sm:px-5 py-3 rounded-2xl text-slate-600 hover:text-slate-700 bg-white border border-slate-100 font-black flex items-center gap-2 transition-transform hover:scale-105 text-sm"
+            className="neu-button px-2.5 sm:px-5 py-2 sm:py-3 rounded-xl sm:rounded-2xl text-slate-600 hover:text-slate-700 bg-white border border-slate-100 font-black flex items-center justify-center gap-1.5 sm:gap-2 transition-transform hover:scale-105 text-[11px] sm:text-sm whitespace-nowrap"
           >
-            <span className="material-symbols-outlined font-bold text-[20px]">folder_managed</span>
-            <span>Gestionar Grupos</span>
+            <span className="material-symbols-outlined font-bold text-[17px] sm:text-[20px]">folder_managed</span>
+            <span className="sm:hidden">Grupos</span>
+            <span className="hidden sm:inline">Gestionar Grupos</span>
           </button>
           <button 
             onClick={() => setIsImportModalOpen(true)} 
-            className="neu-button px-4 sm:px-5 py-3 rounded-2xl text-emerald-600 hover:text-emerald-700 bg-white border border-slate-100 font-black flex items-center gap-2 transition-transform hover:scale-105 text-sm"
+            className="neu-button px-2.5 sm:px-5 py-2 sm:py-3 rounded-xl sm:rounded-2xl text-emerald-600 hover:text-emerald-700 bg-white border border-slate-100 font-black flex items-center justify-center gap-1.5 sm:gap-2 transition-transform hover:scale-105 text-[11px] sm:text-sm whitespace-nowrap"
           >
-            <span className="material-symbols-outlined font-bold text-[20px]">auto_awesome</span>
-            <span>Importar con IA</span>
+            <span className="material-symbols-outlined font-bold text-[17px] sm:text-[20px]">auto_awesome</span>
+            <span className="sm:hidden">Importar IA</span>
+            <span className="hidden sm:inline">Importar con IA</span>
           </button>
-          <button onClick={() => openAddModal()} className="neu-button px-5 sm:px-6 py-3 rounded-2xl bg-primary text-white font-black flex items-center gap-2 shadow-lg shadow-primary/30 border-none transition-transform hover:scale-105 text-sm"><span className="material-symbols-outlined font-bold">add_task</span> Añadir Concepto</button>
+          <button onClick={() => openAddModal()} className="neu-button px-2.5 sm:px-6 py-2 sm:py-3 rounded-xl sm:rounded-2xl bg-primary text-white font-black flex items-center justify-center gap-1.5 sm:gap-2 shadow-lg shadow-primary/30 border-none transition-transform hover:scale-105 text-[11px] sm:text-sm whitespace-nowrap">
+            <span className="material-symbols-outlined font-bold text-[17px] sm:text-[20px]">add_task</span>
+            <span className="sm:hidden">Añadir</span>
+            <span className="hidden sm:inline">Añadir Concepto</span>
+          </button>
         </div>
       </div>
 
       {/* Comparativo Saldo Actual vs Por Pagar */}
-      <div className="neu-card rounded-3xl p-5 sm:p-6 border-t-4 border-primary">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+      <div className="neu-card rounded-2xl sm:rounded-3xl p-4 sm:p-6 border-t-4 border-primary">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3 sm:mb-5">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary-dark flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-xl">account_balance_wallet</span>
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-primary/10 text-primary-dark flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-lg sm:text-xl">account_balance_wallet</span>
             </div>
             <div>
-              <h2 className="text-sm font-black text-slate-800 uppercase tracking-wider">Liquidez vs Por Pagar</h2>
-              <p className="text-[11px] text-slate-500 font-medium">Compara tu saldo disponible con lo pendiente del mes.</p>
+              <h2 className="text-xs sm:text-sm font-black text-slate-800 uppercase tracking-wider">Liquidez vs Por Pagar</h2>
+              <p className="text-[10px] sm:text-[11px] text-slate-500 font-medium">Compara tu saldo disponible con lo pendiente del mes.</p>
             </div>
           </div>
           <div className="w-full sm:w-72">
@@ -412,46 +420,51 @@ export default function Budget() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white/60 rounded-2xl p-4 border border-white">
-            <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-1">Saldo Actual</p>
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+          <div className="bg-white/60 rounded-xl sm:rounded-2xl p-2.5 sm:p-4 border border-white min-w-0">
+            <p className="text-slate-400 text-[9px] sm:text-[10px] font-black uppercase tracking-wider sm:tracking-widest mb-0.5 sm:mb-1 leading-tight">Saldo Actual</p>
             {isLoading ? (
-              <Skeleton className="h-7 w-2/3 mt-1" />
+              <Skeleton className="h-5 sm:h-7 w-2/3 mt-1" />
             ) : (
-              <p className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight">{formatCurrency(selectedBalance)}</p>
+              <p className="text-sm sm:text-2xl font-black text-slate-800 tracking-tight truncate">{formatCurrency(selectedBalance)}</p>
             )}
           </div>
-          <div className="bg-white/60 rounded-2xl p-4 border border-white">
-            <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-1">Falta por Pagar</p>
+          <div className="bg-white/60 rounded-xl sm:rounded-2xl p-2.5 sm:p-4 border border-white min-w-0">
+            <p className="text-slate-400 text-[9px] sm:text-[10px] font-black uppercase tracking-wider sm:tracking-widest mb-0.5 sm:mb-1 leading-tight">Falta por Pagar</p>
             {isLoading ? (
-              <Skeleton className="h-7 w-2/3 mt-1" />
+              <Skeleton className="h-5 sm:h-7 w-2/3 mt-1" />
             ) : (
-              <p className={`text-xl sm:text-2xl font-black tracking-tight ${pendingToPay > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+              <p className={`text-sm sm:text-2xl font-black tracking-tight truncate ${pendingToPay > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
                 {formatCurrency(pendingToPay)}
               </p>
             )}
           </div>
-          <div className="bg-white/60 rounded-2xl p-4 border border-white">
-            <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-1">Saldo tras Pagar</p>
+          <div className="bg-white/60 rounded-xl sm:rounded-2xl p-2.5 sm:p-4 border border-white min-w-0">
+            <p className="text-slate-400 text-[9px] sm:text-[10px] font-black uppercase tracking-wider sm:tracking-widest mb-0.5 sm:mb-1 leading-tight">Saldo tras Pagar</p>
             {isLoading ? (
-              <Skeleton className="h-7 w-2/3 mt-1" />
+              <Skeleton className="h-5 sm:h-7 w-2/3 mt-1" />
             ) : (
-              <p className={`text-xl sm:text-2xl font-black tracking-tight ${projectedRemaining >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+              <p className={`text-sm sm:text-2xl font-black tracking-tight truncate ${projectedRemaining >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
                 {formatCurrency(projectedRemaining)}
               </p>
             )}
           </div>
         </div>
+
+        <p className="mt-2.5 sm:mt-3 flex items-start gap-1.5 text-[10px] sm:text-[11px] text-slate-400 font-medium leading-snug">
+          <span className="material-symbols-outlined text-[13px] shrink-0 mt-0.5">info</span>
+          <span>"Falta por pagar" suma solo lo pendiente de conceptos aún no pagados, sin restar lo gastado de más en otros ítems.</span>
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
+      <div className="grid grid-cols-3 gap-2 sm:gap-6">
         {[ { label: 'Estimado', val: totals.est, color: 'blue' }, { label: 'Real', val: totals.real, color: 'emerald' }, { label: 'Diferencia', val: totals.real - totals.est, color: totals.real > totals.est ? 'red' : 'primary' } ].map((card, i) => (
-          <div key={i} className="neu-card rounded-3xl p-5 sm:p-6 overflow-hidden">
-            <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-1">{card.label}</p>
+          <div key={i} className="neu-card rounded-2xl sm:rounded-3xl p-3 sm:p-6 overflow-hidden min-w-0">
+            <p className="text-slate-400 text-[9px] sm:text-[10px] font-black uppercase tracking-wider sm:tracking-widest mb-0.5 sm:mb-1 leading-tight">{card.label}</p>
             {isLoading ? (
-              <Skeleton className="h-8 w-3/4 mt-1" />
+              <Skeleton className="h-6 sm:h-8 w-3/4 mt-1" />
             ) : (
-              <h3 className={`text-2xl font-black tracking-tight ${card.label === 'Diferencia' && totals.real > totals.est ? 'text-red-500' : 'text-slate-800'}`}>{formatCurrency(card.val)}</h3>
+              <h3 className={`text-sm sm:text-2xl font-black tracking-tight truncate ${card.label === 'Diferencia' && totals.real > totals.est ? 'text-red-500' : 'text-slate-800'}`}>{formatCurrency(card.val)}</h3>
             )}
           </div>
         ))}
@@ -953,9 +966,26 @@ export default function Budget() {
               {formData.selectedCategoryIds.length > 0 ? (
                 <div className="flex flex-col gap-1.5 animate-in slide-in-from-top-2 duration-300"><label className="text-[10px] uppercase font-black tracking-widest font-black text-primary ml-1">Filtro por palabra clave (Opcional)</label><input value={formData.keyword} onChange={e => setFormData({...formData, keyword: e.target.value.toUpperCase()})} placeholder="Ej: LUZ, ENEL, EA..." className="neu-input w-full px-5 py-3.5 rounded-2xl text-primary-dark font-black outline-none border-2 border-primary/20" /><p className="text-[9px] text-slate-400 italic ml-1">Separa varias palabras clave con comas. Busca palabras completas (ej. "EA" no coincidirá con "Uber Eats").</p></div>
               ) : (
-                <div className="flex flex-col gap-1.5 animate-in slide-in-from-top-2 duration-300"><label className="text-[10px] uppercase font-black tracking-widest font-black text-emerald-600 ml-1">Monto Real (Manual)</label><input type="number" value={formData.real_manual} onChange={e => setFormData({...formData, real_manual: parseFloat(e.target.value) || 0})} className="neu-input w-full px-5 py-3.5 rounded-2xl text-emerald-700 font-black outline-none" /><p className="text-[9px] text-slate-400 italic ml-1">Para gastos que no están en el banco.</p></div>
+                <div className="flex flex-col gap-1.5 animate-in slide-in-from-top-2 duration-300">
+                  <label className="text-[10px] uppercase font-black tracking-widest font-black text-emerald-600 ml-1">Monto Real (Manual)</label>
+                  <CurrencyInput
+                    value={formData.real_manual}
+                    onChange={(val) => setFormData({...formData, real_manual: val})}
+                    className="neu-input w-full px-5 py-3.5 rounded-2xl text-emerald-700 font-black outline-none"
+                    placeholder="$0"
+                  />
+                  <p className="text-[9px] text-slate-400 italic ml-1">Para gastos que no están en el banco.</p>
+                </div>
               )}
-              <div className="flex flex-col gap-1.5"><label className="text-[10px] uppercase font-black tracking-widest font-black text-slate-400 ml-1">Monto Estimado</label><input type="number" value={formData.estimated} onChange={e => setFormData({...formData, estimated: parseFloat(e.target.value) || 0})} className="neu-input w-full px-5 py-3.5 rounded-2xl text-slate-800 font-black outline-none" /></div>
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[10px] uppercase font-black tracking-widest font-black text-slate-400 ml-1">Monto Estimado</label>
+                <CurrencyInput
+                  value={formData.estimated}
+                  onChange={(val) => setFormData({...formData, estimated: val})}
+                  className="neu-input w-full px-5 py-3.5 rounded-2xl text-slate-800 font-black outline-none"
+                  placeholder="$0"
+                />
+              </div>
              <div className="flex flex-col gap-1.5"><label className="text-[10px] uppercase font-black tracking-widest font-black text-slate-400 ml-1">Notas / Comentario</label><textarea value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})} placeholder="Ej: Este mes salió más caro por..." className="neu-input w-full h-24 px-5 py-3.5 rounded-2xl text-slate-700 font-bold outline-none resize-none bg-transparent" /></div>
               <div className="flex gap-4 mt-4">
                 {editingItem && <button type="button" onClick={handleDeleteItem} className="neu-button w-14 h-14 rounded-2xl flex items-center justify-center text-red-500 hover:bg-red-50 transition-colors"><span className="material-symbols-outlined">delete</span></button>}
