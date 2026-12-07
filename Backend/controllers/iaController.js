@@ -1,9 +1,6 @@
-const { GoogleGenAI } = require('@google/genai');
 const { Account, Category, Transaction, AiChatMessage, sequelize } = require('../models');
 const { Op } = require('sequelize');
-
-// Inicializar el cliente de Google Gen AI
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const { generateContentWithFallback } = require('../services/geminiService');
 
 // Tool 1: registrarTransacciones
 const registrarTransaccionesTool = {
@@ -170,25 +167,23 @@ const chatIA = async (req, res) => {
     const userId = req.user.id;
     let { message } = req.body;
 
+    if (req.file && (!req.file.buffer || req.file.buffer.length === 0)) {
+      const emptyMsg = 'El audio grabado está vacío. Intenta grabar nuevamente.';
+      return res.status(400).json({ error: emptyMsg, message: emptyMsg });
+    }
+
     // A. Obtener historial de chat del usuario desde la base de datos (últimos 15 mensajes)
     const dbHistory = await AiChatMessage.findAll({
       where: { user_id: userId },
-      order: [['createdAt', 'DESC']],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
       limit: 15
     });
     const history = dbHistory.reverse();
 
-    // B. Registrar el mensaje actual del usuario en la base de datos
+    // Preparar texto del mensaje del usuario (se guarda tras respuesta exitosa de Gemini)
     let userMsgText = message || '';
     if (req.file) {
       userMsgText = userMsgText ? `${userMsgText} (🎤 Audio)` : '🎤 Mensaje de voz';
-    }
-    if (userMsgText) {
-      await AiChatMessage.create({
-        user_id: userId,
-        sender: 'user',
-        text: userMsgText
-      });
     }
 
     // 1. Obtener contexto de cuentas y categorías del usuario
@@ -279,10 +274,12 @@ REGLAS DE OPERACIÓN:
 
     // Si viene un archivo de audio procesado por multer
     if (req.file) {
+      let cleanMimeType = (req.file.mimetype || 'audio/webm').split(';')[0].trim().toLowerCase();
+      if (cleanMimeType === 'video/webm') cleanMimeType = 'audio/webm';
       currentParts.push({
         inlineData: {
           data: req.file.buffer.toString('base64'),
-          mimeType: req.file.mimetype
+          mimeType: cleanMimeType
         }
       });
     }
@@ -290,6 +287,10 @@ REGLAS DE OPERACIÓN:
     // Si viene texto adicional o primario
     if (message) {
       currentParts.push({ text: message });
+    } else if (req.file) {
+      currentParts.push({
+        text: 'Escucha el audio adjunto y procesa la solicitud financiera del usuario siguiendo tus instrucciones.'
+      });
     }
 
     // En caso de que no haya audio ni texto (seguridad)
@@ -302,14 +303,25 @@ REGLAS DE OPERACIÓN:
       parts: currentParts
     });
 
-    let response = await ai.models.generateContent({
-      model: 'gemini-3.1-flash-lite',
-      contents: contents,
+    const initialResult = await generateContentWithFallback({
+      contents,
       config: {
         systemInstruction,
         tools: [{ functionDeclarations: [registrarTransaccionesTool, modificarTransaccionTool, crearCategoriaTool] }]
-      }
+      },
+      timeoutMs: 25000
     });
+    let response = initialResult.response;
+    let activeModel = initialResult.model;
+
+    // B. Registrar el mensaje actual del usuario solo tras confirmar que Gemini respondió
+    if (userMsgText) {
+      await AiChatMessage.create({
+        user_id: userId,
+        sender: 'user',
+        text: userMsgText
+      });
+    }
 
     let maxIterations = 5;
     let iteration = 0;
@@ -341,7 +353,7 @@ REGLAS DE OPERACIÓN:
             const { nombre, tipo_gasto, icono_sugerido, color_sugerido } = call.args;
 
             let existing = activeCategories.find(
-              c => c.name.toLowerCase().trim() === nombre.toLowerCase().trim()
+              c => c.name.toLowerCase().trim() === (nombre || '').toLowerCase().trim()
             );
 
             if (!existing) {
@@ -387,7 +399,7 @@ REGLAS DE OPERACIÓN:
               }
 
               const matchedCategory = activeCategories.find(
-                cat => cat.name.toLowerCase().trim() === g.categoria_sugerida.toLowerCase().trim()
+                cat => cat.name.toLowerCase().trim() === (g.categoria_sugerida || '').toLowerCase().trim()
               );
 
               const txDate = g.fecha ? new Date(g.fecha + 'T12:00:00') : new Date();
@@ -626,14 +638,17 @@ REGLAS DE OPERACIÓN:
 
       // Llamar de nuevo para ver si requiere otra iteración
       try {
-        response = await ai.models.generateContent({
-          model: 'gemini-3.1-flash-lite',
-          contents: contents,
+        const nextResult = await generateContentWithFallback({
+          contents,
           config: {
             systemInstruction,
             tools: [{ functionDeclarations: [registrarTransaccionesTool, modificarTransaccionTool, crearCategoriaTool] }]
-          }
+          },
+          timeoutMs: 25000,
+          preferredModel: activeModel
         });
+        response = nextResult.response;
+        activeModel = nextResult.model;
       } catch (geminiError) {
         console.error('Error al generar contenido en el ciclo de herramientas:', geminiError);
         finalResponseText = `¡Listo! He ejecutado las siguientes acciones:\n` + resultsMessage;
@@ -674,8 +689,26 @@ REGLAS DE OPERACIÓN:
 
   } catch (error) {
     console.error('Error general en el Asistente de IA:', error);
+    const isUnavailable = Boolean(
+      error?.isGeminiUnavailable ||
+      error?.status === 503 ||
+      error?.status === 429 ||
+      error?.name === 'TimeoutError' ||
+      error?.name === 'AbortError'
+    );
+
+    if (isUnavailable) {
+      const msg = error.userMessage || 'El asistente de IA está con alta demanda en este momento. Por favor intenta nuevamente en unos segundos.';
+      return res.status(503).json({
+        error: msg,
+        message: msg,
+        details: error.message
+      });
+    }
+
     res.status(500).json({
       error: 'Error interno en el asistente de IA',
+      message: error.userMessage || 'No se pudo procesar tu solicitud con la IA.',
       details: error.message
     });
   }

@@ -1,6 +1,14 @@
 # Funcionalidades de IA (Gemini)
 
-Ambas usan `@google/genai` (`new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })`) con el modelo **`gemini-3.1-flash-lite`**. El modelo está hardcodeado en 3 lugares: `iaController.js` (×2) y `budgetImportController.js`.
+Ambas usan `@google/genai` a través del servicio centralizado `Backend/services/geminiService.js` (`generateContentWithFallback`), que inicializa `new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })`, aplica `AbortSignal.timeout` por intento y realiza **fallback automático** entre modelos vigentes y económicos de la serie 3.x cuando hay alta demanda (`503`), rate limit (`429`), timeout o error temporal:
+
+1. `process.env.GEMINI_MODEL` (opcional, si está definido en `.env`)
+2. `gemini-3.5-flash-lite` (modelo principal económico)
+3. `gemini-flash-lite-latest`
+4. `gemini-3.8-flash`
+5. `gemini-3.5-flash`
+
+Si todos los modelos de la cadena fallan por indisponibilidad/timeout, el backend responde HTTP `503` con un mensaje claro para el usuario y evita guardar el mensaje huérfano en el historial.
 
 ## 1. Asistente financiero conversacional (`Backend/controllers/iaController.js`)
 
@@ -26,7 +34,7 @@ sequenceDiagram
   API-->>FE: {type:'action_completed', message, expenses} | {type:'text', message}
 ```
 
-- **Audio:** `multer.memoryStorage()`. El buffer se envía como `inlineData` en base64 con su mimetype (webm/mp4). En el historial se guarda como "🎤 Mensaje de voz".
+- **Audio:** `multer.memoryStorage()`. Se valida que el buffer no esté vacío (`400` si llega en 0 bytes), se normaliza el `mimeType` quitando parámetros de códec (ej. `audio/webm;codecs=opus` → `audio/webm`, `video/webm` → `audio/webm`, `audio/mp4`, `audio/ogg`), se envía como `inlineData` en base64 junto con un prompt de apoyo si no viene texto, y se persiste en `AiChatMessage` como `"🎤 Mensaje de voz"` **solo tras** recibir respuesta exitosa de Gemini. En el frontend (`AiChat.jsx`), el `MediaRecorder` usa `timeslice` de 250 ms y detiene los tracks recién dentro de `onstop` para evitar cortes en móviles/Safari.
 - **systemInstruction** (en español) se construye en cada request e inyecta la fecha de hoy (es-CL e ISO) y la lista real de cuentas (con saldo) y categorías (con budget_type) del usuario. Además define estas reglas:
   1. Clasificación semántica a categorías **reales**. Si ninguna encaja, preguntar o proponer crear una (no inventar).
   2. Editar con `modificarTransaccion` (`es_ultimo` para el último movimiento).

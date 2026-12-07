@@ -1,7 +1,7 @@
 # AGENTS.md: punto de entrada para agentes de IA
 
 > **Lee este archivo primero.** Resume el proyecto y te dice qué documento de `docs/ai/` consultar según la tarea, para no tener que leer todo el código.
-> Última actualización de la documentación: **2026-12-06** (post `59a4bfd`).
+> Última actualización de la documentación: **2026-12-07** (post `bd7ab0c`).
 
 ## ¿Qué es esto?
 
@@ -23,7 +23,7 @@ Producción (VPS con **Coolify**): frontend `app-gastos-frontend` en `https://ap
 |---|---|
 | Backend | Node.js (CommonJS), **Express 5**, **Sequelize 6** (SQLite local / PostgreSQL prod), JWT, bcryptjs, multer, nodemailer, `@google/genai`, xlsx |
 | Frontend | **React 19** + **Vite 7**, react-router-dom 7, **Tailwind 3** (estilo *neumórfico*), axios, react-hot-toast, recharts, framer-motion, react-icons/fa, Material Symbols (fuente CDN) |
-| IA | Gemini, modelo `gemini-3.1-flash-lite` |
+| IA | Gemini 3.x vía `Backend/services/geminiService.js`: `gemini-3.5-flash-lite` con fallback automático (`gemini-flash-lite-latest`, `gemini-3.8-flash`, `gemini-3.5-flash`, configurable con `GEMINI_MODEL`) |
 
 ## Cómo correr
 

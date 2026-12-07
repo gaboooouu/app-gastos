@@ -1,9 +1,7 @@
-const { GoogleGenAI } = require('@google/genai');
 const { BudgetGroup, BudgetItem, sequelize } = require('../models');
 const { Op } = require('sequelize');
 const xlsx = require('xlsx');
-
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const { generateContentWithFallback } = require('../services/geminiService');
 
 /**
  * Analiza un archivo subido (Excel, CSV o Imagen) y extrae conceptos de presupuesto estructurados usando Gemini.
@@ -108,14 +106,14 @@ REGLAS DE INTERPRETACIÓN CRÍTICAS:
       required: ['explanation', 'items']
     };
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.1-flash-lite',
-      contents: contents,
+    const { response } = await generateContentWithFallback({
+      contents,
       config: {
         systemInstruction,
         responseMimeType: 'application/json',
-        responseSchema: responseSchema
-      }
+        responseSchema
+      },
+      timeoutMs: 30000
     });
 
     const result = JSON.parse(response.text);
@@ -123,8 +121,26 @@ REGLAS DE INTERPRETACIÓN CRÍTICAS:
 
   } catch (error) {
     console.error('Error al analizar archivo con Gemini:', error);
-    res.status(500).json({ 
+    const isUnavailable = Boolean(
+      error?.isGeminiUnavailable ||
+      error?.status === 503 ||
+      error?.status === 429 ||
+      error?.name === 'TimeoutError' ||
+      error?.name === 'AbortError'
+    );
+
+    if (isUnavailable) {
+      const msg = error.userMessage || 'El asistente de IA está con alta demanda en este momento. Por favor intenta nuevamente en unos segundos.';
+      return res.status(503).json({
+        error: msg,
+        message: msg,
+        details: error.message
+      });
+    }
+
+    res.status(500).json({
       error: 'Error al analizar el archivo de presupuesto con Inteligencia Artificial',
+      message: error.userMessage || 'No se pudo analizar el archivo con la IA.',
       details: error.message
     });
   }

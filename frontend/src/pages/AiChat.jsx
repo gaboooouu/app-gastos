@@ -64,9 +64,27 @@ export default function AiChat() {
   // Estados de Grabación de Audio
   const [isRecording, setIsRecording] = useState(false);
   const [recordingDuration, setRecordingDuration] = useState(0);
-  const [mediaRecorder, setMediaRecorder] = useState(null);
+  const mediaRecorderRef = useRef(null);
+  const streamRef = useRef(null);
   const timerRef = useRef(null);
   const chatEndRef = useRef(null);
+
+  // Limpiar micrófono si el componente se desmonta mientras graba
+  useEffect(() => {
+    return () => {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          // Ignorar errores al detener en desmontaje
+        }
+      }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []);
 
   // Auto-scroll al final del chat al recibir mensajes
   const scrollToBottom = () => {
@@ -131,29 +149,55 @@ export default function AiChat() {
   const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
 
-      // Intentar usar un formato de audio soportado común
-      let options = { mimeType: 'audio/webm' };
-      if (!MediaRecorder.isTypeSupported('audio/webm')) {
-        options = { mimeType: 'audio/mp4' };
-      }
+      const stopTracks = () => {
+        if (streamRef.current) {
+          streamRef.current.getTracks().forEach((track) => track.stop());
+          streamRef.current = null;
+        }
+      };
 
-      const recorder = new MediaRecorder(stream, options);
+      // Seleccionar el formato de audio soportado más compatible (Chrome/Android/iOS Safari)
+      const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+      const supportedType = typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function'
+        ? preferredTypes.find((t) => MediaRecorder.isTypeSupported(t))
+        : '';
+
+      const recorder = supportedType ? new MediaRecorder(stream, { mimeType: supportedType }) : new MediaRecorder(stream);
       const chunks = [];
 
       recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) {
+        if (e.data && e.data.size > 0) {
           chunks.push(e.data);
         }
       };
 
+      recorder.onerror = (e) => {
+        console.error('Error en MediaRecorder:', e);
+        stopTracks();
+        setIsRecording(false);
+        toast.error('Error al grabar el audio. Intenta nuevamente.');
+      };
+
       recorder.onstop = async () => {
-        const audioBlob = new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' });
+        // Detener tracks recién cuando finaliza el volcado del último chunk
+        stopTracks();
+
+        const actualType = recorder.mimeType || chunks[0]?.type || supportedType || 'audio/webm';
+        const cleanType = actualType.split(';')[0].trim();
+        const audioBlob = new Blob(chunks, { type: cleanType });
+
+        if (audioBlob.size === 0) {
+          toast.error('No se capturó audio. Intenta hablar al menos 1 segundo.');
+          return;
+        }
+
         await sendChatRequest(null, audioBlob);
       };
 
-      setMediaRecorder(recorder);
-      recorder.start();
+      mediaRecorderRef.current = recorder;
+      recorder.start(250);
       setIsRecording(true);
     } catch (err) {
       console.error('Error al acceder al micrófono:', err);
@@ -163,11 +207,10 @@ export default function AiChat() {
 
   // Detener Grabación de Voz
   const stopRecording = () => {
-    if (mediaRecorder && isRecording) {
-      mediaRecorder.stop();
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
       setIsRecording(false);
-      // Apagar los tracks del micrófono
-      mediaRecorder.stream.getTracks().forEach((track) => track.stop());
+      recorder.stop();
     }
   };
 
@@ -203,15 +246,20 @@ export default function AiChat() {
       }
 
       if (audioBlob) {
-        // Enviar con extensión webm/mp4 adecuada
-        const fileExt = audioBlob.type.includes('mp4') ? 'mp4' : 'webm';
+        // Enviar con extensión acorde al MIME type real
+        const fileExt = audioBlob.type.includes('mp4')
+          ? 'mp4'
+          : audioBlob.type.includes('ogg')
+            ? 'ogg'
+            : 'webm';
         formData.append('audio', audioBlob, `voice_input.${fileExt}`);
       }
 
       const response = await apiClient.post('/ia/chat', formData, {
         headers: {
           'Content-Type': 'multipart/form-data'
-        }
+        },
+        timeout: 60000
       });
 
       const data = response.data;
@@ -241,7 +289,9 @@ export default function AiChat() {
 
     } catch (error) {
       console.error('Error al chatear con la IA:', error);
-      const errorMessage = error.response?.data?.message || error.response?.data?.error || 'Ocurrió un error al procesar tu solicitud.';
+      const errorMessage = error.code === 'ECONNABORTED'
+        ? 'La solicitud tardó demasiado en responder. Por favor intenta nuevamente.'
+        : (error.response?.data?.message || error.response?.data?.error || 'Ocurrió un error al procesar tu solicitud.');
 
       toast.error('Error en el asistente de IA');
 
