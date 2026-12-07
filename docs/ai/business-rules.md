@@ -6,12 +6,12 @@
 
 | Operación | Efecto en el saldo | Dónde |
 |---|---|---|
-| Crear movimiento manual | `+amount` si es ingreso, `−amount` si es gasto | `transactionController.createTransaction` |
+| Crear movimiento manual | `+amount` si es ingreso, `−amount` si es gasto; si es `transferencia`, `−amount` en origen y `+amount` en destino | `transactionController.createTransaction` |
 | Crear desde el asistente IA | igual (sobre el **total**, no sobre las partes del split) | `iaController` (`registrarTransacciones`) |
-| Editar movimiento (`PUT /transactions/:id`) | revierte el efecto viejo y aplica el nuevo en la cuenta correspondiente (salvo hijas de split) | `transactionController.updateTransaction` |
+| Editar movimiento (`PUT /transactions/:id`) | revierte el efecto viejo y aplica el nuevo en la(s) cuenta(s) correspondiente(s) mediante deltas (salvo hijas de split) | `transactionController.updateTransaction` |
 | Modificar desde el asistente IA | revierte el monto viejo en la cuenta vieja y aplica el nuevo en la cuenta nueva (salvo hijas de split) | `iaController` (`modificarTransaccion`) |
-| Borrar movimiento | revierte si no es hija de split; si es padre dividido, borra además sus hijas | `deleteTransaction` |
-| Borrar por rango de fechas | revierte cada movimiento (solo padres/normales) y limpia hijas de splits | `settingsController.deleteTransactionsByDate` |
+| Borrar movimiento | revierte si no es hija de split (y ambas cuentas si es `transferencia`); si es padre dividido, borra además sus hijas | `deleteTransaction` |
+| Borrar por rango de fechas | revierte cada movimiento (solo padres/normales, incluyendo ambas cuentas en `transferencia`) y limpia hijas de splits | `settingsController.deleteTransactionsByDate` |
 | Editar cuenta (`PUT /accounts/:id`) | fija `balance` directamente | `accountController.updateAccount` |
 | Split | no ajusta (el padre ya afectó el saldo) | `splitTransaction` |
 
@@ -33,7 +33,7 @@ Jerarquía: **BudgetGroup** (por usuario, ordenable, persiste entre meses) → *
 ### Cálculo del "real" de un ítem (`budgetController.calculateRealAmount`)
 - **Si el ítem tiene categorías asociadas:** se obtienen los movimientos del usuario que cumplen todo esto:
   - `category_id` está entre las categorías del ítem.
-  - `is_split = false`.
+  - `is_split = false` y `type != 'transferencia'`.
   - Son del mes: `budget_month = item.month` **o** (`budget_month` es null/'' **y** `date` está dentro del rango UTC exacto del mes `YYYY-MM`).
   - Si el ítem tiene `keyword`: soporta múltiples palabras o frases separadas por coma (OR lógico) con coincidencia por palabra completa insensible a mayúsculas y tildes sobre `original_description` o `custom_description` (ej. `"EA"` coincide con `"EA Play"` pero no con `"Uber Eats"`).
   - **Neteo:** si hay gastos (`totalGastos > 0`), `real = max(0, totalGastos - totalIngresos)`; si solo hay ingresos, `real = totalIngresos`.

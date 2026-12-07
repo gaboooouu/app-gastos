@@ -92,6 +92,7 @@ async function bootServer() {
       await sequelize.query("ALTER TABLE Transactions ADD COLUMN budget_month TEXT;").catch(() => {});
       await sequelize.query("ALTER TABLE Transactions ADD COLUMN parent_id INTEGER;").catch(() => {});
       await sequelize.query("ALTER TABLE Transactions ADD COLUMN is_split BOOLEAN DEFAULT 0;").catch(() => {});
+      await sequelize.query("ALTER TABLE Transactions ADD COLUMN destination_account_id INTEGER;").catch(() => {});
       await sequelize.query("ALTER TABLE BudgetItems ADD COLUMN budget_group_id INTEGER;").catch(() => {});
       await sequelize.query("ALTER TABLE BudgetItems ADD COLUMN notes TEXT;").catch(() => {});
       
@@ -104,6 +105,12 @@ async function bootServer() {
     }
     
     await sequelize.sync();
+
+    if (sequelize.options.dialect === 'postgres') {
+      await sequelize.query('ALTER TABLE "Transactions" ADD COLUMN IF NOT EXISTS "destination_account_id" INTEGER REFERENCES "Accounts"("id") ON DELETE SET NULL;').catch(() => {});
+      await sequelize.query(`ALTER TYPE "enum_Transactions_type" ADD VALUE IF NOT EXISTS 'transferencia';`).catch(() => {});
+    }
+
     console.log('✅ Database synced successfully');
     
     app.listen(PORT, () => {

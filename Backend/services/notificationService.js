@@ -46,6 +46,7 @@ const checkAndNotifySpending = async (userId) => {
       where: {
         user_id: userId,
         is_split: false,
+        type: { [Op.ne]: 'transferencia' },
         date: {
           [Op.between]: [startOfWeek, endOfWeek]
         }

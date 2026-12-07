@@ -32,6 +32,9 @@ AiChatMessage.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 Account.hasMany(Transaction, { foreignKey: 'account_id', as: 'transactions', onDelete: 'CASCADE' });
 Transaction.belongsTo(Account, { foreignKey: 'account_id', as: 'account' });
 
+Account.hasMany(Transaction, { foreignKey: 'destination_account_id', as: 'incomingTransfers', onDelete: 'SET NULL' });
+Transaction.belongsTo(Account, { foreignKey: 'destination_account_id', as: 'destinationAccount' });
+
 Category.hasMany(Transaction, { foreignKey: 'category_id', as: 'transactions' });
 Transaction.belongsTo(Category, { foreignKey: 'category_id', as: 'category' });
 

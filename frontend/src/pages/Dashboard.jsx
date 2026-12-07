@@ -170,8 +170,8 @@ export default function Dashboard() {
     endOfWeek.setHours(23, 59, 59, 999);
 
     const spent = transactions.reduce((sum, t) => {
-      // Excluir padres divididos para no contar doble
-      if (t.is_split) return sum;
+      // Excluir padres divididos y transferencias para no contar doble ni afectar el ocio
+      if (t.is_split || t.type === 'transferencia') return sum;
 
       // Filtrar por categoría 'libre' y de la semana actual
       if (t.category?.budget_type === 'libre') {
@@ -428,29 +428,45 @@ export default function Dashboard() {
                   return createdB - createdA;
                 }
                 return dateB - dateA;
-              }).slice(0, 6).map(t => (
+              }).slice(0, 6).map(t => {
+                const isTransfer = t.type === 'transferencia';
+                const transferRoute = `${t.account?.name || 'Cuenta'} → ${t.destinationAccount?.name || 'Cuenta eliminada'}`;
+                return (
                 <div key={t.id} className="neu-card p-4 rounded-2xl flex items-center justify-between hover:translate-y-[-2px] transition-transform group">
-                  <div className="flex items-center gap-4">
-                    <div className={`shrink-0 w-12 h-12 rounded-xl flex items-center justify-center text-xl shadow-sm ${t.category?.color ? t.category.color : 'bg-primary/10 text-primary-dark grow-0 shrink-0'}`}>
-                      {t.category?.icon && iconMap[t.category.icon] ? iconMap[t.category.icon] : <span className="material-symbols-outlined">work</span>}
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className={`shrink-0 w-12 h-12 rounded-xl flex items-center justify-center text-xl shadow-sm ${
+                      isTransfer
+                        ? 'bg-indigo-100 text-indigo-600'
+                        : (t.category?.color ? t.category.color : 'bg-primary/10 text-primary-dark grow-0 shrink-0')
+                    }`}>
+                      {isTransfer ? (
+                        <span className="material-symbols-outlined">swap_horiz</span>
+                      ) : (
+                        t.category?.icon && iconMap[t.category.icon] ? iconMap[t.category.icon] : <span className="material-symbols-outlined">work</span>
+                      )}
                     </div>
-                    <div className="cursor-pointer" onClick={() => { setTransactionToEdit(t); setIsEditTransactionModalOpen(true); }}>
+                    <div className="cursor-pointer min-w-0" onClick={() => { setTransactionToEdit(t); setIsEditTransactionModalOpen(true); }}>
                       <div className="flex items-center gap-2">
-                        <p className="font-bold text-slate-800">{t.custom_description || t.original_description}</p>
+                        <p className="font-bold text-slate-800 truncate">{t.custom_description || t.original_description}</p>
+                        {isTransfer && (
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 text-[10px] font-black uppercase tracking-wider shrink-0">
+                            Transferencia
+                          </span>
+                        )}
                         {t.is_split && (
-                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 text-[10px] font-black uppercase tracking-wider">
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 text-[10px] font-black uppercase tracking-wider shrink-0">
                             Dividido
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-500 font-medium">
-                        {t.category?.name || 'General'} • {new Date(t.date.split('T')[0] + 'T00:00:00').toLocaleDateString()} • {t.account?.name || 'Cuenta General'}
+                      <p className="text-xs text-slate-500 font-medium truncate">
+                        {isTransfer ? 'Entre cuentas' : (t.category?.name || 'General')} • {new Date(t.date.split('T')[0] + 'T00:00:00').toLocaleDateString()} • {isTransfer ? transferRoute : (t.account?.name || 'Cuenta General')}
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-6">
-                    <p className={`font-black ${t.type === 'ingreso' ? 'text-primary-dark' : 'text-slate-800'}`}>
-                      {t.type === 'ingreso' ? '+' : '-'}{formatCLP(Math.abs(t.amount))}
+                  <div className="flex items-center gap-6 shrink-0">
+                    <p className={`font-black ${isTransfer ? 'text-indigo-600' : t.type === 'ingreso' ? 'text-primary-dark' : 'text-slate-800'}`}>
+                      {isTransfer ? '' : t.type === 'ingreso' ? '+' : '-'}{formatCLP(Math.abs(t.amount))}
                     </p>
                     <button
                       onClick={() => { setTransactionToEdit(t); setIsEditTransactionModalOpen(true); }}
@@ -460,7 +476,8 @@ export default function Dashboard() {
                     </button>
                   </div>
                 </div>
-              )))}
+                );
+              }))}
 
             {transactions.length === 0 ? (
               <div className="text-center py-8 text-slate-500 font-bold bg-slate-50 rounded-2xl border border-slate-100 border-dashed">

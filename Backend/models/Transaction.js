@@ -28,8 +28,13 @@ const Transaction = sequelize.define('Transaction', {
     allowNull: true,
   },
   type: {
-    type: DataTypes.ENUM('ingreso', 'gasto'),
+    type: DataTypes.ENUM('ingreso', 'gasto', 'transferencia'),
     allowNull: false,
+  },
+  destination_account_id: {
+    // Cuenta destino cuando type === 'transferencia'
+    type: DataTypes.INTEGER,
+    allowNull: true,
   },
   source: {
     type: DataTypes.STRING,

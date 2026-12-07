@@ -156,21 +156,31 @@ const deleteTransactionsByDate = async (req, res) => {
 
     // Ajustar saldos de las cuentas del usuario (solo para padres o movimientos normales)
     for (const tx of transactions) {
-      if (!tx.parent_id && tx.account_id) {
-        const account = await Account.findOne({
-          where: { id: tx.account_id, user_id: req.user.id },
-          transaction: t
-        });
-        if (account) {
-          let newBalance = parseFloat(account.balance);
-          const amountVal = parseFloat(tx.amount);
-
-          if (tx.type === 'ingreso') {
-            newBalance -= amountVal;
-          } else if (tx.type === 'gasto') {
-            newBalance += Math.abs(amountVal);
+      if (!tx.parent_id) {
+        const amountVal = Math.abs(parseFloat(tx.amount));
+        if (tx.account_id) {
+          const account = await Account.findOne({
+            where: { id: tx.account_id, user_id: req.user.id },
+            transaction: t
+          });
+          if (account) {
+            let newBalance = parseFloat(account.balance);
+            if (tx.type === 'ingreso') {
+              newBalance -= amountVal;
+            } else if (tx.type === 'gasto' || tx.type === 'transferencia') {
+              newBalance += amountVal;
+            }
+            await account.update({ balance: newBalance }, { transaction: t });
           }
-          await account.update({ balance: newBalance }, { transaction: t });
+        }
+        if (tx.type === 'transferencia' && tx.destination_account_id) {
+          const destAccount = await Account.findOne({
+            where: { id: tx.destination_account_id, user_id: req.user.id },
+            transaction: t
+          });
+          if (destAccount) {
+            await destAccount.update({ balance: parseFloat(destAccount.balance) - amountVal }, { transaction: t });
+          }
         }
       }
 

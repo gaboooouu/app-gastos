@@ -57,6 +57,7 @@ const calculateRealAmount = async (item, userId) => {
       user_id: userId, // Aislar transacción por usuario
       category_id: { [Op.in]: categoryIds },
       is_split: false, // Ignorar el "padre" de una división
+      type: { [Op.ne]: 'transferencia' },
       [Op.and]: [monthFilter]
     };
 

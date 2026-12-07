@@ -34,12 +34,12 @@
 ## Movimientos: `/transactions` 🔒 → `transactionController`
 | Método | Ruta | Body / Query | Notas |
 |---|---|---|---|
-| GET | `/transactions` | `?account_id=&parent_id=` | **Todos** los movimientos del usuario (padres e hijas de splits), con `account{name,type,currency}` y `category`, ordenados por `date DESC`. Sin paginación |
+| GET | `/transactions` | `?account_id=&parent_id=` | **Todos** los movimientos del usuario (padres e hijas de splits y transferencias), con `account`, `destinationAccount` y `category`, ordenados por `date DESC`. `account_id` incluye transferencias donde sea origen o destino |
 | GET | `/transactions/history/splits` | `?description=` | Hijas del último padre dividido con ese `original_description` exacto (para reutilizar la división) |
-| POST | `/transactions` | `{account_id, amount, type, original_description, custom_description?, category_id?, date?, budget_month?}` | `source='manual'`. **Ajusta el saldo de la cuenta** (+ingreso / −gasto) en una transacción de BD. Responde 201 con includes. Llama a `checkAndNotifySpending` |
-| PUT | `/transactions/:id` | `{custom_description?, category_id?, budget_month?, date?, amount?, type?, account_id?}` | **Reajusta saldos** en transacción si cambia monto/tipo/cuenta (salvo hijas de split). Si es padre dividido (`is_split=true`) rechaza cambiar el monto (`400`) y propaga cuenta/fecha/tipo a sus hijas |
-| DELETE | `/transactions/:id` | — | Si es hija de split, no altera saldo y limpia `is_split` del padre si era la última. Si es normal o padre, revierte saldo y elimina sus hijas si tenía |
-| POST | `/transactions/:id/split` | `{splits:[{amount, custom_description?, category_id?, budget_month?}]}` | Si ya estaba dividida, borra las hijas anteriores. Crea las hijas (`parent_id`, `source='manual'`, misma cuenta/fecha/tipo) y marca al padre `is_split=true`. **No toca saldos**. La validación de que la suma de las partes sea igual al total solo está en el frontend |
+| POST | `/transactions` | `{account_id, destination_account_id?, amount, type, original_description?, custom_description?, category_id?, date?, budget_month?}` | `source='manual'`. Si `type==='transferencia'`, resta `amount` en `account_id` y suma `amount` en `destination_account_id` (en transacción, sin categoría/presupuesto). Para ingreso/gasto ajusta la cuenta y llama a `checkAndNotifySpending` |
+| PUT | `/transactions/:id` | `{custom_description?, category_id?, budget_month?, date?, amount?, type?, account_id?, destination_account_id?}` | **Reajusta saldos** en transacción con mapa de deltas por cuenta (maneja cambios de monto/tipo/cuenta/origen↔destino, salvo hijas de split). Si es padre dividido (`is_split=true`) rechaza cambiar monto o convertir a transferencia (`400`) y propaga cuenta/fecha/tipo a sus hijas |
+| DELETE | `/transactions/:id` | — | Si es hija de split, no altera saldo y limpia `is_split` del padre si era la última. Si es normal o padre, revierte saldo (y ambas cuentas si es `transferencia`) y elimina sus hijas si tenía |
+| POST | `/transactions/:id/split` | `{splits:[{amount, custom_description?, category_id?, budget_month?}]}` | Rechaza transferencias (`400`). Si ya estaba dividida, borra las hijas anteriores. Crea las hijas (`parent_id`, `source='manual'`, misma cuenta/fecha/tipo) y marca al padre `is_split=true`. **No toca saldos**. La validación de que la suma de las partes sea igual al total solo está en el frontend |
 
 ## Categorías: `/categories` 🔒 → `categoryController`
 | GET | `/categories` | — | |

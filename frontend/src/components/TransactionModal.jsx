@@ -36,8 +36,17 @@ const normalizeText = (str) =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 
-export default function TransactionModal({ isOpen, onClose, accounts, onSuccess, onOpenNewCategory, categoryUpdateHash }) {
-  const [type, setType] = useState('gasto');
+export default function TransactionModal({
+  isOpen,
+  onClose,
+  accounts,
+  onSuccess,
+  onOpenNewCategory,
+  categoryUpdateHash,
+  initialType = 'gasto',
+  initialAccountId = '',
+}) {
+  const [type, setType] = useState(initialType);
   const [amount, setAmount] = useState('');
   const getLocalDateString = () => {
     const d = new Date();
@@ -48,6 +57,7 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
   const [date, setDate] = useState(getLocalDateString());
   const [description, setDescription] = useState('');
   const [accountId, setAccountId] = useState('');
+  const [destinationAccountId, setDestinationAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -82,47 +92,105 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
       apiClient.get('/categories')
         .then(res => setCategories(res.data))
         .catch(err => console.error('Error fetching categories:', err));
-      
-      // Preseleccionar la primera cuenta si no hay una seleccionada
-      if (!accountId && accounts.length > 0) {
-        setAccountId(accounts[0].id.toString());
-      }
     }
-  }, [isOpen, accounts, categoryUpdateHash]);
+  }, [isOpen, categoryUpdateHash]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setType(initialType || 'gasto');
+      const selectedOrigin = initialAccountId
+        ? initialAccountId.toString()
+        : (accounts[0]?.id ? accounts[0].id.toString() : '');
+      setAccountId(selectedOrigin);
+      const otherAcc = accounts.find(a => a.id.toString() !== selectedOrigin);
+      setDestinationAccountId(otherAcc ? otherAcc.id.toString() : '');
+    }
+  }, [isOpen, initialType, initialAccountId, accounts]);
 
   if (!isOpen) return null;
+
+  const isTransfer = type === 'transferencia';
+  const originAccount = accounts.find(a => a.id.toString() === accountId.toString());
+  const destAccount = accounts.find(a => a.id.toString() === destinationAccountId.toString());
+
+  const handleOriginChange = (newOriginId) => {
+    if (isTransfer && newOriginId === destinationAccountId) {
+      setDestinationAccountId(accountId);
+    }
+    setAccountId(newOriginId);
+  };
+
+  const handleDestinationChange = (newDestId) => {
+    if (newDestId === accountId) {
+      setAccountId(destinationAccountId);
+    }
+    setDestinationAccountId(newDestId);
+  };
+
+  const handleSwapAccounts = () => {
+    const prevOrigin = accountId;
+    setAccountId(destinationAccountId);
+    setDestinationAccountId(prevOrigin);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!accountId) {
-      toast.error('Debes seleccionar una cuenta.');
+      toast.error(isTransfer ? 'Debes seleccionar la cuenta de origen.' : 'Debes seleccionar una cuenta.');
       return;
+    }
+    if (isTransfer) {
+      if (!destinationAccountId) {
+        toast.error('Debes seleccionar la cuenta de destino.');
+        return;
+      }
+      if (accountId === destinationAccountId) {
+        toast.error('La cuenta origen y destino deben ser diferentes.');
+        return;
+      }
     }
     const amountVal = Number(amount) || 0;
     if (!amountVal || amountVal <= 0) {
       toast.error('Ingresa un monto válido mayor a 0.');
       return;
     }
-    if (!description.trim()) {
+    if (!isTransfer && !description.trim()) {
       toast.error('La descripción es obligatoria.');
       return;
     }
 
     setLoading(true);
-    console.log('Enviando transacción:', { account_id: parseInt(accountId), amount: amountVal, description, budgetMonth });
     try {
-      await apiClient.post('/transactions', {
-        account_id: parseInt(accountId),
-        amount: amountVal,
-        date: date,
-        original_description: description.trim(),
-        custom_description: description.trim(),
-        type: type, // 'gasto' | 'ingreso'
-        category_id: categoryId ? parseInt(categoryId) : null,
-        budget_month: budgetMonth || null,
-      });
-      
-      toast.success(type === 'gasto' ? 'Gasto registrado con éxito' : 'Ingreso registrado con éxito');
+      const payload = isTransfer
+        ? {
+            account_id: parseInt(accountId),
+            destination_account_id: parseInt(destinationAccountId),
+            amount: amountVal,
+            date,
+            original_description: description.trim() || `Transferencia a ${destAccount?.name || 'cuenta'}`,
+            custom_description: description.trim() || `Transferencia a ${destAccount?.name || 'cuenta'}`,
+            type: 'transferencia',
+          }
+        : {
+            account_id: parseInt(accountId),
+            amount: amountVal,
+            date: date,
+            original_description: description.trim(),
+            custom_description: description.trim(),
+            type: type, // 'gasto' | 'ingreso'
+            category_id: categoryId ? parseInt(categoryId) : null,
+            budget_month: budgetMonth || null,
+          };
+
+      await apiClient.post('/transactions', payload);
+
+      toast.success(
+        isTransfer
+          ? 'Transferencia realizada con éxito'
+          : type === 'gasto'
+            ? 'Gasto registrado con éxito'
+            : 'Ingreso registrado con éxito'
+      );
       setAmount('');
       setDescription('');
       setCategoryId('');
@@ -131,7 +199,7 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
       onClose();
     } catch (error) {
       console.error(error);
-      toast.error('Error al guardar el movimiento.');
+      toast.error(error.response?.data?.error || 'Error al guardar el movimiento.');
     } finally {
       setLoading(false);
     }
@@ -149,10 +217,11 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
 
         <h2 className="text-2xl font-black text-slate-800 mb-6 tracking-tight">Agregar Movimiento</h2>
 
-        <div className="bg-slate-200/50 p-1.5 rounded-xl flex mb-6">
+        <div className="bg-slate-200/50 p-1.5 rounded-xl flex gap-1 mb-5">
           <button
+            type="button"
             onClick={() => setType('gasto')}
-            className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all ${
+            className={`flex-1 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-all ${
               type === 'gasto' 
                 ? 'bg-red-500 text-white shadow-sm' 
                 : 'text-slate-500 hover:text-slate-700'
@@ -161,8 +230,9 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
             Gasto (-)
           </button>
           <button
+            type="button"
             onClick={() => setType('ingreso')}
-            className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all ${
+            className={`flex-1 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-all ${
               type === 'ingreso' 
                 ? 'bg-primary-dark text-white shadow-sm' 
                 : 'text-slate-500 hover:text-slate-700'
@@ -170,17 +240,42 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
           >
             Ingreso (+)
           </button>
+          <button
+            type="button"
+            onClick={() => setType('transferencia')}
+            className={`flex-1 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1 ${
+              type === 'transferencia' 
+                ? 'bg-indigo-600 text-white shadow-sm' 
+                : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[16px]">swap_horiz</span>
+            Transferir
+          </button>
         </div>
+
+        {isTransfer && (
+          <div className="mb-4 bg-indigo-50/90 border border-indigo-100 rounded-xl px-3.5 py-2.5 flex items-start gap-2 text-xs text-indigo-800 animate-in fade-in duration-150">
+            <span className="material-symbols-outlined text-indigo-600 text-base shrink-0 mt-0.5">info</span>
+            <span>Esta opción transfiere dinero <strong>entre tus propias cuentas</strong>. No afecta tu saldo total ni tu presupuesto.</span>
+          </div>
+        )}
 
         {accounts.length === 0 ? (
           <div className="text-center p-6 bg-orange-100 text-orange-800 rounded-xl mb-6 font-medium text-sm">
             No tienes cuentas registradas. Para registrar movimientos, primero debes añadir una cuenta en el Dashboard o en Mis Cuentas.
           </div>
+        ) : isTransfer && accounts.length < 2 ? (
+          <div className="text-center p-6 bg-indigo-50 text-indigo-800 rounded-xl mb-6 font-medium text-sm border border-indigo-100">
+            Necesitas al menos 2 cuentas registradas para transferir dinero entre ellas.
+          </div>
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             
             <div className="flex flex-col gap-2">
-              <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Cuenta</label>
+              <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">
+                {isTransfer ? 'Desde (Cuenta Origen)' : 'Cuenta'}
+              </label>
               <SearchableSelect
                 options={accounts.map(acc => ({
                   value: acc.id.toString(),
@@ -188,15 +283,48 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
                   sublabel: formatCLP(acc.balance || 0),
                 }))}
                 value={accountId}
-                onChange={(val) => setAccountId(val)}
+                onChange={handleOriginChange}
                 placeholder="Seleccionar cuenta..."
                 searchPlaceholder="Buscar cuenta..."
                 buttonClassName="neu-input w-full p-[10px] rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white flex items-center justify-between gap-2 cursor-pointer"
               />
             </div>
 
+            {isTransfer && (
+              <>
+                <div className="flex justify-center -my-2 relative z-10">
+                  <button
+                    type="button"
+                    onClick={handleSwapAccounts}
+                    title="Invertir origen y destino"
+                    className="neu-button w-9 h-9 rounded-full flex items-center justify-center text-indigo-600 hover:bg-indigo-50 transition-transform active:scale-90 border border-white"
+                  >
+                    <span className="material-symbols-outlined text-lg">swap_vert</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Hacia (Cuenta Destino)</label>
+                  <SearchableSelect
+                    options={accounts.map(acc => ({
+                      value: acc.id.toString(),
+                      label: acc.name,
+                      sublabel: formatCLP(acc.balance || 0),
+                    }))}
+                    value={destinationAccountId}
+                    onChange={handleDestinationChange}
+                    placeholder="Seleccionar cuenta destino..."
+                    searchPlaceholder="Buscar cuenta..."
+                    buttonClassName="neu-input w-full p-[10px] rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-400 bg-white flex items-center justify-between gap-2 cursor-pointer"
+                  />
+                </div>
+              </>
+            )}
+
             <div className="flex flex-col gap-2">
-              <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Fecha Movimiento</label>
+              <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">
+                {isTransfer ? 'Fecha Transferencia' : 'Fecha Movimiento'}
+              </label>
               <input 
                 type="date" 
                 value={date}
@@ -214,18 +342,50 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
                 className="neu-input w-full p-[10px] rounded-xl text-slate-700 font-bold focus:outline-none focus:ring-2 focus:ring-primary/50"
                 placeholder="Ej. $15.000"
               />
+              {isTransfer && Number(amount) > 0 && originAccount && destAccount && (
+                <div className="bg-white/70 rounded-xl p-3 border border-white flex flex-col gap-1.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 font-semibold truncate pr-2">{originAccount.name}:</span>
+                    <span className="font-bold text-slate-700 shrink-0">
+                      {formatCLP(originAccount.balance || 0)} →{' '}
+                      <span className={Number(originAccount.balance || 0) - Number(amount) < 0 ? 'text-amber-600' : 'text-red-500'}>
+                        {formatCLP(Number(originAccount.balance || 0) - Number(amount))}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 font-semibold truncate pr-2">{destAccount.name}:</span>
+                    <span className="font-bold text-slate-700 shrink-0">
+                      {formatCLP(destAccount.balance || 0)} →{' '}
+                      <span className="text-emerald-600">
+                        {formatCLP(Number(destAccount.balance || 0) + Number(amount))}
+                      </span>
+                    </span>
+                  </div>
+                  {Number(originAccount.balance || 0) - Number(amount) < 0 && (
+                    <p className="text-[11px] text-amber-600 font-semibold pt-1 border-t border-slate-100">
+                      Este monto supera el saldo actual de {originAccount.name}.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col gap-2">
-              <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Descripción</label>
+              <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">
+                {isTransfer ? 'Nota / Descripción (Opcional)' : 'Descripción'}
+              </label>
               <input 
                 type="text" 
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 className="neu-input w-full p-[10px] rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/50"
-                placeholder="Ej. Supermercado, Cine, etc."
+                placeholder={isTransfer ? 'Ej. Traspaso a ahorro, efectivo...' : 'Ej. Supermercado, Cine, etc.'}
               />
             </div>
+
+            {!isTransfer && (
+              <>
 
             <div className="flex flex-col gap-2">
               <label className="text-sm font-bold text-slate-500 uppercase tracking-wide">Categoría (Opcional)</label>
@@ -384,21 +544,32 @@ export default function TransactionModal({ isOpen, onClose, accounts, onSuccess,
               )}
             </div>
 
+              </>
+            )}
+
             <button 
               type="submit" 
               disabled={loading}
               className={`neu-button mt-4 p-[10px] rounded-xl font-bold flex items-center justify-center gap-2 transition-colors ${
-                type === 'gasto' ? 'bg-red-500 hover:bg-red-600 text-white shadow-red-500/20 shadow-lg' : 'bg-primary hover:bg-primary-dark text-slate-900 shadow-primary/20 shadow-lg'
+                isTransfer
+                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-500/20 shadow-lg'
+                  : type === 'gasto'
+                    ? 'bg-red-500 hover:bg-red-600 text-white shadow-red-500/20 shadow-lg'
+                    : 'bg-primary hover:bg-primary-dark text-slate-900 shadow-primary/20 shadow-lg'
               }`}
             >
               {loading ? (
                 <span className="material-symbols-outlined animate-spin text-sm">progress_activity</span>
               ) : (
                 <span className="material-symbols-outlined text-sm">
-                  {type === 'gasto' ? 'remove' : 'add'}
+                  {isTransfer ? 'swap_horiz' : type === 'gasto' ? 'remove' : 'add'}
                 </span>
               )}
-              {loading ? 'Guardando...' : `Guardar ${type === 'gasto' ? 'Gasto' : 'Ingreso'}`}
+              {loading
+                ? 'Guardando...'
+                : isTransfer
+                  ? 'Realizar Transferencia'
+                  : `Guardar ${type === 'gasto' ? 'Gasto' : 'Ingreso'}`}
             </button>
           </form>
         )}

@@ -102,13 +102,18 @@ export default function Transactions() {
       // Búsqueda
       const desc = (t.custom_description || t.original_description || '').toLowerCase();
       const catName = (t.category?.name || '').toLowerCase();
-      const matchesSearch = desc.includes(searchTerm.toLowerCase()) || catName.includes(searchTerm.toLowerCase());
+      const originName = (t.account?.name || '').toLowerCase();
+      const destName = (t.destinationAccount?.name || '').toLowerCase();
+      const q = searchTerm.toLowerCase();
+      const matchesSearch = desc.includes(q) || catName.includes(q) || originName.includes(q) || destName.includes(q);
 
       // Tipo
       const matchesType = filterType === 'all' || t.type === filterType;
 
-      // Cuenta
-      const matchesAccount = filterAccount === 'all' || (t.account_id && t.account_id.toString() === filterAccount);
+      // Cuenta (para transferencias coincide si es origen o destino)
+      const matchesAccount = filterAccount === 'all'
+        || (t.account_id && t.account_id.toString() === filterAccount)
+        || (t.type === 'transferencia' && t.destination_account_id && t.destination_account_id.toString() === filterAccount);
 
       // Categoría
       const matchesCategory = filterCategory === 'all'
@@ -237,6 +242,7 @@ export default function Transactions() {
                 <option value="all">Todos</option>
                 <option value="gasto">Gastos</option>
                 <option value="ingreso">Ingresos</option>
+                <option value="transferencia">Transferencias</option>
               </select>
             </div>
             <div>
@@ -306,10 +312,20 @@ export default function Transactions() {
         ) : (
           visibleTransactions.map(t => {
             const isExpanded = expandedTxId === t.id;
+            const isTransfer = t.type === 'transferencia';
             const formattedDate = t.date && typeof t.date === 'string'
               ? new Date(t.date.split('T')[0] + 'T00:00:00').toLocaleDateString()
               : 'N/A';
             const formattedAmount = formatCLP(Math.abs(t.amount));
+            const transferRoute = `${t.account?.name || 'Cuenta'} → ${t.destinationAccount?.name || 'Cuenta eliminada'}`;
+            const isIncomingFiltered = isTransfer && filterAccount !== 'all' && t.destination_account_id?.toString() === filterAccount;
+            const isOutgoingFiltered = isTransfer && filterAccount !== 'all' && t.account_id?.toString() === filterAccount;
+            const amountPrefix = isTransfer
+              ? (isIncomingFiltered ? '+' : isOutgoingFiltered ? '-' : '')
+              : (t.type === 'ingreso' ? '+' : '-');
+            const amountColor = isTransfer
+              ? (isIncomingFiltered ? 'text-emerald-600' : isOutgoingFiltered ? 'text-slate-800' : 'text-indigo-600')
+              : (t.type === 'ingreso' ? 'text-emerald-600' : 'text-slate-800');
 
             return (
               <div key={t.id} className="neu-card rounded-2xl sm:rounded-[2rem] border border-white/50 transition-all group hover:sm:translate-y-[-4px]">
@@ -320,13 +336,26 @@ export default function Transactions() {
                     className="p-3.5 flex items-center justify-between gap-3 cursor-pointer select-none"
                   >
                     <div className="flex items-center gap-3 flex-1 min-w-0">
-                      <div className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-lg shadow-sm ${t.category?.color ? t.category.color : 'bg-slate-100 text-slate-400'}`}>
-                        {t.category?.icon && iconMap[t.category.icon] ? iconMap[t.category.icon] : <span className="material-symbols-outlined text-xl">payments</span>}
+                      <div className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-lg shadow-sm ${
+                        isTransfer
+                          ? 'bg-indigo-100 text-indigo-600'
+                          : (t.category?.color ? t.category.color : 'bg-slate-100 text-slate-400')
+                      }`}>
+                        {isTransfer ? (
+                          <span className="material-symbols-outlined text-xl">swap_horiz</span>
+                        ) : (
+                          t.category?.icon && iconMap[t.category.icon] ? iconMap[t.category.icon] : <span className="material-symbols-outlined text-xl">payments</span>
+                        )}
                       </div>
                       <div className="min-w-0 flex-1 flex items-center gap-1.5">
                         <p className="font-bold text-slate-800 text-sm truncate tracking-tight">
                           {t.custom_description || t.original_description}
                         </p>
+                        {isTransfer && (
+                          <span className="px-1.5 py-0.5 bg-indigo-50 text-indigo-600 text-[8px] font-black uppercase tracking-widest rounded border border-indigo-100 shrink-0">
+                            Transferencia
+                          </span>
+                        )}
                         {t.is_split && (
                           <span className="px-1.5 py-0.5 bg-blue-50 text-blue-600 text-[8px] font-black uppercase tracking-widest rounded border border-blue-100 shrink-0">
                             Dividido
@@ -336,8 +365,8 @@ export default function Transactions() {
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <p className={`font-black text-base whitespace-nowrap tracking-tight ${t.type === 'ingreso' ? 'text-emerald-600' : 'text-slate-800'}`}>
-                        {t.type === 'ingreso' ? '+' : '-'}{formattedAmount}
+                      <p className={`font-black text-base whitespace-nowrap tracking-tight ${amountColor}`}>
+                        {amountPrefix}{formattedAmount}
                       </p>
                       <span className={`material-symbols-outlined text-slate-400 text-lg transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}>
                         expand_more
@@ -349,8 +378,8 @@ export default function Transactions() {
                     <div className="px-3.5 pb-3.5 pt-2.5 border-t border-slate-200/60 flex flex-col gap-3 animate-in fade-in duration-150">
                       <div className="grid grid-cols-2 gap-2 text-[11px] font-bold text-slate-500">
                         <span className="flex items-center gap-1.5 truncate">
-                          <span className="material-symbols-outlined text-sm text-slate-400">sell</span>
-                          <span className="truncate">{t.category?.name || 'General'}</span>
+                          <span className="material-symbols-outlined text-sm text-slate-400">{isTransfer ? 'swap_horiz' : 'sell'}</span>
+                          <span className="truncate">{isTransfer ? 'Entre cuentas' : (t.category?.name || 'General')}</span>
                         </span>
                         <span className="flex items-center gap-1.5 justify-end">
                           <span className="material-symbols-outlined text-sm text-slate-400">event</span>
@@ -358,9 +387,9 @@ export default function Transactions() {
                         </span>
                         <span className="flex items-center gap-1.5 truncate col-span-2">
                           <span className="material-symbols-outlined text-sm text-slate-400">account_balance_wallet</span>
-                          <span className="truncate">{t.account?.name || 'Cuenta General'}</span>
+                          <span className="truncate">{isTransfer ? transferRoute : (t.account?.name || 'Cuenta General')}</span>
                         </span>
-                        {t.budget_month && (
+                        {!isTransfer && t.budget_month && (
                           <span className="flex items-center gap-1.5 text-primary-dark col-span-2">
                             <span className="material-symbols-outlined text-sm">calendar_month</span>
                             Presupuesto: {t.budget_month}
@@ -369,18 +398,20 @@ export default function Transactions() {
                       </div>
 
                       <div className="flex items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setTransactionToSplit(t);
-                            setIsSplitModalOpen(true);
-                          }}
-                          className="neu-button px-3.5 py-2 rounded-xl flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-primary"
-                        >
-                          <span className="material-symbols-outlined text-[16px]">content_cut</span>
-                          Dividir
-                        </button>
+                        {!isTransfer && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setTransactionToSplit(t);
+                              setIsSplitModalOpen(true);
+                            }}
+                            className="neu-button px-3.5 py-2 rounded-xl flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-primary"
+                          >
+                            <span className="material-symbols-outlined text-[16px]">content_cut</span>
+                            Dividir
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={(e) => {
@@ -401,8 +432,16 @@ export default function Transactions() {
                 {/* Vista Desktop Completa (editar solo desde el botón lápiz) */}
                 <div className="hidden sm:flex sm:items-center justify-between p-5 gap-4">
                   <div className="flex items-center gap-5 flex-1 min-w-0">
-                    <div className={`w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center text-2xl shadow-sm ${t.category?.color ? t.category.color : 'bg-slate-100 text-slate-400'}`}>
-                      {t.category?.icon && iconMap[t.category.icon] ? iconMap[t.category.icon] : <span className="material-symbols-outlined text-3xl">payments</span>}
+                    <div className={`w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center text-2xl shadow-sm ${
+                      isTransfer
+                        ? 'bg-indigo-100 text-indigo-600'
+                        : (t.category?.color ? t.category.color : 'bg-slate-100 text-slate-400')
+                    }`}>
+                      {isTransfer ? (
+                        <span className="material-symbols-outlined text-3xl">swap_horiz</span>
+                      ) : (
+                        t.category?.icon && iconMap[t.category.icon] ? iconMap[t.category.icon] : <span className="material-symbols-outlined text-3xl">payments</span>
+                      )}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
@@ -410,14 +449,17 @@ export default function Transactions() {
                           {t.custom_description || t.original_description}
                         </p>
 
+                        {isTransfer && (
+                          <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 text-[8px] font-black uppercase tracking-widest rounded-lg border border-indigo-100 shrink-0">Transferencia</span>
+                        )}
                         {t.is_split && (
                           <span className="px-2 py-0.5 bg-blue-50 text-blue-600 text-[8px] font-black uppercase tracking-widest rounded-lg border border-blue-100 shrink-0">Dividido</span>
                         )}
                       </div>
                       <div className="flex items-center gap-3 text-[10px] text-slate-400 font-black uppercase tracking-widest">
                         <span className="flex items-center gap-1.5">
-                          <span className="material-symbols-outlined text-sm">sell</span>
-                          {t.category?.name || 'General'}
+                          <span className="material-symbols-outlined text-sm">{isTransfer ? 'swap_horiz' : 'sell'}</span>
+                          {isTransfer ? 'Entre cuentas' : (t.category?.name || 'General')}
                         </span>
                         <span className="text-slate-200">•</span>
                         <span className="flex items-center gap-1.5">
@@ -427,25 +469,27 @@ export default function Transactions() {
                         <span className="text-slate-200">•</span>
                         <span className="truncate flex items-center gap-1.5">
                           <span className="material-symbols-outlined text-sm">account_balance_wallet</span>
-                          {t.account?.name || 'Cuenta General'}
+                          {isTransfer ? transferRoute : (t.account?.name || 'Cuenta General')}
                         </span>
                       </div>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-end gap-3 w-64">
-                    <p className={`font-black text-xl whitespace-nowrap tracking-tight ${t.type === 'ingreso' ? 'text-emerald-600' : 'text-slate-800'}`}>
-                      {t.type === 'ingreso' ? '+' : '-'}{formattedAmount}
+                    <p className={`font-black text-xl whitespace-nowrap tracking-tight ${amountColor}`}>
+                      {amountPrefix}{formattedAmount}
                     </p>
                     <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => { setTransactionToSplit(t); setIsSplitModalOpen(true); }}
-                        title="Dividir transacción"
-                        className="neu-button w-10 h-10 rounded-xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all text-slate-400 hover:text-primary"
-                      >
-                        <span className="material-symbols-outlined text-[20px]">content_cut</span>
-                      </button>
+                      {!isTransfer && (
+                        <button
+                          type="button"
+                          onClick={() => { setTransactionToSplit(t); setIsSplitModalOpen(true); }}
+                          title="Dividir transacción"
+                          className="neu-button w-10 h-10 rounded-xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all text-slate-400 hover:text-primary"
+                        >
+                          <span className="material-symbols-outlined text-[20px]">content_cut</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => { setTransactionToEdit(t); setIsEditTransactionModalOpen(true); }}

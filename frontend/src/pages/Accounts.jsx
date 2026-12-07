@@ -3,6 +3,8 @@ import toast from 'react-hot-toast';
 import apiClient from '../api/axios';
 import AccountModal from '../components/AccountModal';
 import EditAccountModal from '../components/EditAccountModal';
+import TransactionModal from '../components/TransactionModal';
+import CategoriesModal from '../components/CategoriesModal';
 import Skeleton from '../components/Skeleton';
 import { formatCLP } from '../utils/currency';
 
@@ -13,6 +15,10 @@ export default function Accounts() {
   const [activeDropdown, setActiveDropdown] = useState(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [accountToEdit, setAccountToEdit] = useState(null);
+  const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
+  const [transferOriginId, setTransferOriginId] = useState('');
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [categoryUpdateHash, setCategoryUpdateHash] = useState(0);
 
   const fetchData = async () => {
     setIsLoading(true);
@@ -63,7 +69,19 @@ export default function Accounts() {
           <h1 className="text-3xl font-black text-slate-800 tracking-tight">Mis Cuentas</h1>
           <p className="text-slate-500 font-medium">Gestiona tus cuentas bancarias, billeteras o efectivo.</p>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          {accounts.length >= 2 && (
+            <button
+              onClick={() => {
+                setTransferOriginId(accounts[0]?.id?.toString() || '');
+                setIsTransferModalOpen(true);
+              }}
+              className="neu-button bg-white text-indigo-600 font-bold py-3 px-5 rounded-xl border border-indigo-100 flex items-center gap-2 hover:bg-indigo-50 transition-colors"
+            >
+              <span className="material-symbols-outlined font-bold text-[20px]">swap_horiz</span>
+              <span>Transferir</span>
+            </button>
+          )}
           <button 
             onClick={() => setIsAccountModalOpen(true)}
             className="bg-primary text-slate-900 font-bold py-3 px-6 rounded-xl shadow-lg shadow-primary/20 flex items-center gap-2 hover:opacity-90 transition-opacity"
@@ -121,7 +139,20 @@ export default function Accounts() {
 
                 {/* Dropdown Box */}
                 {activeDropdown === acc.id && (
-                  <div className="absolute right-0 top-full mt-2 w-36 bg-white rounded-xl shadow-lg shadow-slate-200/50 border border-slate-100 py-2 z-20 flex flex-col">
+                  <div className="absolute right-0 top-full mt-2 w-40 bg-white rounded-xl shadow-lg shadow-slate-200/50 border border-slate-100 py-2 z-20 flex flex-col">
+                     {accounts.length >= 2 && (
+                       <button
+                         onClick={() => {
+                           setTransferOriginId(acc.id.toString());
+                           setIsTransferModalOpen(true);
+                           setActiveDropdown(null);
+                         }}
+                         className="text-left px-4 py-2 text-sm font-bold text-indigo-600 hover:bg-indigo-50 flex items-center gap-2"
+                       >
+                         <span className="material-symbols-outlined text-[18px]">swap_horiz</span>
+                         Transferir
+                       </button>
+                     )}
                      <button 
                        onClick={() => {
                          setAccountToEdit(acc);
@@ -182,6 +213,27 @@ export default function Accounts() {
         onClose={() => setIsEditModalOpen(false)} 
         account={accountToEdit}
         onSuccess={fetchData}
+      />
+
+      <TransactionModal
+        isOpen={isTransferModalOpen}
+        onClose={() => setIsTransferModalOpen(false)}
+        accounts={accounts}
+        initialType="transferencia"
+        initialAccountId={transferOriginId}
+        onSuccess={() => {
+          fetchData();
+          window.dispatchEvent(new Event('transaction-updated'));
+        }}
+        onOpenNewCategory={() => setIsCategoryModalOpen(true)}
+        categoryUpdateHash={categoryUpdateHash}
+      />
+
+      <CategoriesModal
+        isOpen={isCategoryModalOpen}
+        onClose={() => setIsCategoryModalOpen(false)}
+        onSuccess={() => setCategoryUpdateHash(prev => prev + 1)}
+        zIndexClass="z-[120]"
       />
     </div>
   );

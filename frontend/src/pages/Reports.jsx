@@ -95,9 +95,9 @@ export default function Reports() {
     })).sort((a, b) => b.value - a.value); // Ordenar de mayor a menor
   }, [filteredTransactions]);
 
-  // 2. CUENTAS MÁS USADAS (Por cantidad de transacciones, excluyendo hijas de split)
+  // 2. CUENTAS MÁS USADAS (Por cantidad de transacciones, excluyendo hijas de split y transferencias)
   const mostUsedAccounts = useMemo(() => {
-    const grouped = filteredTransactions.filter(t => !t.parent_id).reduce((acc, current) => {
+    const grouped = filteredTransactions.filter(t => !t.parent_id && t.type !== 'transferencia').reduce((acc, current) => {
       const accName = current.account?.name || 'Indefinido';
       acc[accName] = (acc[accName] || 0) + 1;
       return acc;

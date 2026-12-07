@@ -13,6 +13,7 @@ erDiagram
   User ||--o{ Setting : "user_id (CASCADE)"
   User ||--o{ AiChatMessage : "user_id (CASCADE)"
   Account ||--o{ Transaction : "account_id (CASCADE)"
+  Account ||--o{ Transaction : "destination_account_id (SET NULL)"
   Category ||--o{ Transaction : "category_id"
   Transaction ||--o{ Transaction : "parent_id (split, sin FK declarada)"
   BudgetGroup ||--o{ BudgetItem : "budget_group_id (CASCADE)"
@@ -56,7 +57,8 @@ erDiagram
 | date | DATE | por defecto NOW. La IA usa `YYYY-MM-DDT12:00:00` para evitar desfases de zona horaria |
 | original_description | STRING | requerido |
 | custom_description | STRING null | nombre amigable editable. El frontend muestra `custom_description \|\| original_description` |
-| type | ENUM `ingreso`,`gasto` | |
+| type | ENUM `ingreso`,`gasto`,`transferencia` | `'transferencia'` mueve dinero entre `account_id` (origen) y `destination_account_id` (destino) |
+| destination_account_id | INTEGER null | FK → Account destino cuando `type='transferencia'` |
 | source | STRING | por defecto `'manual'` |
 | budget_month | STRING `'YYYY-MM'` null | Fuerza el mes de presupuesto. Si es null, se usa el mes de `date` |
 | parent_id | INTEGER null | id del padre si es una parte de un split |
@@ -92,8 +94,8 @@ Tabla puente M:N `budget_item_id` ↔ `category_id`, sin timestamps.
 ## Migraciones / evolución del esquema
 
 - **No hay herramienta de migraciones.** `server.js → bootServer()` ejecuta `sequelize.sync()` (sin `alter`), que solo crea tablas nuevas.
-- En **SQLite**, antes del `sync`, se ejecutan `ALTER TABLE ... ADD COLUMN` con `.catch(() => {})` para columnas añadidas después: `Transactions.budget_month/parent_id/is_split/user_id`, `BudgetItems.budget_group_id/notes` y `user_id` en Accounts, Categories, BudgetGroups y Settings.
-- En **PostgreSQL** no existe ese bloque: las columnas nuevas hay que añadirlas a mano en producción.
+- En **SQLite**, antes del `sync`, se ejecutan `ALTER TABLE ... ADD COLUMN` con `.catch(() => {})` para columnas añadidas después: `Transactions.budget_month/parent_id/is_split/destination_account_id/user_id`, `BudgetItems.budget_group_id/notes` y `user_id` en Accounts, Categories, BudgetGroups y Settings.
+- En **PostgreSQL**, tras `sequelize.sync()`, se agregan idempotentemente `Transactions.destination_account_id` y el valor `'transferencia'` en `enum_Transactions_type`. Para otros cambios estructurales en PostgreSQL se añaden columnas a mano.
 
 ## Seed al registrar un usuario (`authController.register`)
 - **8 categorías:** Supermercado, Entretenimiento, Sueldo / Ingreso, Servicios Básicos (fijo), Hogar / Arriendo (fijo), Transporte, Ahorro / Inversiones (ahorro), Otros Gastos. Usan iconos `Fa*` compatibles con el frontend.

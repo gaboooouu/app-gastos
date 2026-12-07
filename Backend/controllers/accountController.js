@@ -78,6 +78,11 @@ const deleteAccount = async (req, res) => {
       return res.status(404).json({ error: 'Cuenta no encontrada o no autorizada' });
     }
 
+    await Transaction.update(
+      { destination_account_id: null },
+      { where: { destination_account_id: id, user_id: req.user.id }, transaction: t }
+    );
+
     await Transaction.destroy({
       where: { account_id: id, user_id: req.user.id },
       transaction: t
