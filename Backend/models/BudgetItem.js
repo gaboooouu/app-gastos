@@ -42,6 +42,11 @@ const BudgetItem = sequelize.define('BudgetItem', {
     type: DataTypes.TEXT,
     allowNull: true,
   },
+  is_optional: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
+  },
 }, {
   timestamps: true,
 });

@@ -44,6 +44,7 @@ export default function Budget() {
   const [realCategories, setRealCategories] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [selectedAccountId, setSelectedAccountId] = useState('all');
+  const [includeOptional, setIncludeOptional] = useState(false);
   const [categorySearch, setCategorySearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
@@ -61,7 +62,7 @@ export default function Budget() {
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
 
   const [formData, setFormData] = useState({
-    id: null, concept: '', groupId: '', selectedCategoryIds: [], keyword: '', estimated: 0, real_manual: 0, status: 'Pendiente', notes: ''
+    id: null, concept: '', groupId: '', selectedCategoryIds: [], keyword: '', estimated: 0, real_manual: 0, status: 'Pendiente', notes: '', is_optional: false
   });
 
   const fetchData = async ({ silent = false } = {}) => {
@@ -100,7 +101,7 @@ export default function Budget() {
     setCategorySearch('');
     setFormData({
       id: null, concept: '', groupId: groupId || (budgetData[0]?.id || ''),
-      selectedCategoryIds: [], keyword: '', estimated: '', real_manual: '', status: 'Pendiente', notes: ''
+      selectedCategoryIds: [], keyword: '', estimated: '', real_manual: '', status: 'Pendiente', notes: '', is_optional: false
     });
     setIsModalOpen(true);
   };
@@ -117,7 +118,8 @@ export default function Budget() {
       estimated: item.estimated ? Math.round(Number(item.estimated)) : '', 
       real_manual: item.real_manual ? Math.round(Number(item.real_manual)) : '', 
       status: item.status,
-      notes: item.notes || ''
+      notes: item.notes || '',
+      is_optional: Boolean(item.is_optional)
     });
     setIsModalOpen(true);
   };
@@ -170,7 +172,8 @@ export default function Budget() {
         month: monthStr,
         keyword: formData.keyword,
         category_ids: formData.selectedCategoryIds,
-        notes: formData.notes
+        notes: formData.notes,
+        is_optional: Boolean(formData.is_optional)
       });
       setIsModalOpen(false);
       await fetchData({ silent: true });
@@ -235,7 +238,8 @@ export default function Budget() {
         month: item.month,
         keyword: item.keyword,
         category_ids: item.categories?.map(c => c.id) || [],
-        notes: item.notes
+        notes: item.notes,
+        is_optional: Boolean(item.is_optional)
       });
       await fetchData({ silent: true });
       toast.success(`Marcado como ${newStatus}`);
@@ -256,7 +260,8 @@ export default function Budget() {
         month: item.month,
         keyword: item.keyword,
         category_ids: item.categories?.map(c => c.id) || [],
-        notes: noteText
+        notes: noteText,
+        is_optional: Boolean(item.is_optional)
       });
       await fetchData({ silent: true });
       setCommentingItem(null);
@@ -269,10 +274,28 @@ export default function Budget() {
 
   const formatCurrency = (val) => formatCLP(val);
 
+  const optionalSummary = useMemo(() => {
+    return (budgetData || []).reduce((acc, g) => {
+      (g.items || []).forEach(i => {
+        if (!i.is_optional) return;
+        const est = parseFloat(i.estimated || 0);
+        const real = parseFloat(i.real || 0);
+        acc.count += 1;
+        acc.estimated += est;
+        acc.real += real;
+        if (i.status !== 'Pagado') {
+          acc.pending += Math.max(0, est - real);
+        }
+      });
+      return acc;
+    }, { count: 0, estimated: 0, real: 0, pending: 0 });
+  }, [budgetData]);
+
   const totals = (budgetData || []).reduce((acc, g) => {
-    (g.items || []).forEach(i => { 
-      acc.est += parseFloat(i.estimated || 0); 
-      acc.real += parseFloat(i.real || 0); 
+    (g.items || []).forEach(i => {
+      if (!includeOptional && i.is_optional) return;
+      acc.est += parseFloat(i.estimated || 0);
+      acc.real += parseFloat(i.real || 0);
     });
     return acc;
   }, { est: 0, real: 0 });
@@ -289,11 +312,12 @@ export default function Budget() {
     return (budgetData || []).reduce((sum, g) => {
       return sum + (g.items || []).reduce((itemSum, i) => {
         if (i.status === 'Pagado') return itemSum;
+        if (!includeOptional && i.is_optional) return itemSum;
         const diff = Math.max(0, parseFloat(i.estimated || 0) - parseFloat(i.real || 0));
         return itemSum + diff;
       }, 0);
     }, 0);
-  }, [budgetData]);
+  }, [budgetData, includeOptional]);
 
   const projectedRemaining = selectedBalance - pendingToPay;
 
@@ -453,9 +477,38 @@ export default function Budget() {
 
         <p className="mt-2.5 sm:mt-3 flex items-start gap-1.5 text-[10px] sm:text-[11px] text-slate-400 font-medium leading-snug">
           <span className="material-symbols-outlined text-[13px] shrink-0 mt-0.5">info</span>
-          <span>"Falta por pagar" suma solo lo pendiente de conceptos aún no pagados, sin restar lo gastado de más en otros ítems.</span>
+          <span>
+            "Falta por pagar" suma solo lo pendiente de conceptos aún no pagados, sin restar lo gastado de más en otros ítems.
+            {optionalSummary.count > 0 && !includeOptional ? ' Los opcionales no se suman salvo que actives el interruptor.' : ''}
+          </span>
         </p>
       </div>
+
+      {optionalSummary.count > 0 && (
+        <div className="neu-card rounded-2xl px-4 py-2.5 sm:px-5 sm:py-3 flex flex-wrap items-center justify-between gap-2 border border-white/70">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={includeOptional}
+            onClick={() => setIncludeOptional(prev => !prev)}
+            className="flex items-center gap-2.5 text-left cursor-pointer group"
+          >
+            <span className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${includeOptional ? 'bg-primary' : 'bg-slate-300'}`}>
+              <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${includeOptional ? 'translate-x-4' : 'translate-x-1'}`} />
+            </span>
+            <span className="text-xs sm:text-sm font-black text-slate-700 group-hover:text-slate-900">
+              Incluir opcionales
+            </span>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-700">
+              {optionalSummary.count}
+            </span>
+          </button>
+          <span className="text-[11px] sm:text-xs font-bold text-slate-500">
+            {includeOptional ? 'Incluidos' : 'Fuera del estimado'}:{' '}
+            <span className="font-black text-slate-700">{formatCurrency(optionalSummary.estimated)}</span>
+          </span>
+        </div>
+      )}
 
       <div className="grid grid-cols-3 gap-2 sm:gap-6">
         {[ { label: 'Estimado', val: totals.est, color: 'blue' }, { label: 'Real', val: totals.real, color: 'emerald' }, { label: 'Diferencia', val: totals.real - totals.est, color: totals.real > totals.est ? 'red' : 'primary' } ].map((card, i) => (
@@ -478,8 +531,9 @@ export default function Budget() {
               Array(4).fill(0).map((_, i) => <Skeleton key={i} className="h-32 rounded-3xl" />)
             ) : (
               visibleGroups.map((group, visibleIdx) => {
-                const groupEst = group.items.reduce((s, it) => s + parseFloat(it.estimated || 0), 0);
-                const groupReal = group.items.reduce((s, it) => s + parseFloat(it.real || 0), 0);
+                const countedItems = group.items.filter(it => includeOptional || !it.is_optional);
+                const groupEst = countedItems.reduce((s, it) => s + parseFloat(it.estimated || 0), 0);
+                const groupReal = countedItems.reduce((s, it) => s + parseFloat(it.real || 0), 0);
 
                 return (
                   <div key={group.id} className="flex flex-col gap-3">
@@ -508,10 +562,17 @@ export default function Budget() {
                         const isCommentingThis = commentingItem?.item.id === item.id;
 
                         return (
-                          <div key={item.id} className="neu-card rounded-2xl p-4 flex flex-col gap-3 border border-white/60">
+                          <div key={item.id} className={`neu-card rounded-2xl p-4 flex flex-col gap-3 border border-white/60 transition-opacity ${(!includeOptional && item.is_optional) ? 'opacity-70' : ''}`}>
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0 flex-1">
-                                <p className="font-bold text-slate-800 text-sm leading-snug break-words">{item.concept}</p>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="font-bold text-slate-800 text-sm leading-snug break-words">{item.concept}</p>
+                                  {item.is_optional && (
+                                    <span className="bg-amber-100/80 text-amber-700 border border-amber-200/80 px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider shrink-0">
+                                      Opcional
+                                    </span>
+                                  )}
+                                </div>
                                 {item.keyword && (
                                   <span className="inline-block text-[10px] text-primary-dark font-semibold italic mt-0.5">
                                     Filtro: "{item.keyword}"
@@ -548,7 +609,7 @@ export default function Budget() {
                                 <span className={`font-black ${isOver ? 'text-red-500' : 'text-slate-800'}`}>
                                   Real: {formatCurrency(real)}
                                 </span>
-                                <span className="font-bold text-slate-400">
+                                <span className={`font-bold text-slate-400 ${(!includeOptional && item.is_optional) ? 'line-through decoration-slate-300' : ''}`}>
                                   Est: {formatCurrency(est)}
                                 </span>
                               </div>
@@ -703,9 +764,16 @@ export default function Budget() {
                       </td>
                     </tr>
                     {group.items.map((item, iIndex) => (
-                      <tr key={item.id} onClick={() => openEditModal(group, item)} className={`hover:bg-white/80 cursor-pointer transition-colors group ${iIndex % 2 === 0 ? 'bg-transparent' : 'bg-slate-50/40'}`}>
+                      <tr key={item.id} onClick={() => openEditModal(group, item)} className={`hover:bg-white/80 cursor-pointer transition-all group ${iIndex % 2 === 0 ? 'bg-transparent' : 'bg-slate-50/40'} ${(!includeOptional && item.is_optional) ? 'opacity-70' : ''}`}>
                         <td className="px-10 py-4 font-bold text-slate-700 text-sm">
-                          {item.concept}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span>{item.concept}</span>
+                            {item.is_optional && (
+                              <span className="bg-amber-100/80 text-amber-700 border border-amber-200/80 px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider">
+                                Opcional
+                              </span>
+                            )}
+                          </div>
                           {item.keyword && <span className="block text-[9px] text-primary font-medium italic mt-0.5">Filtro: "{item.keyword}"</span>}
                         </td>
                         <td className="px-6 py-4">
@@ -713,7 +781,7 @@ export default function Budget() {
                             {item.categories?.map((c, i) => <span key={i} className="bg-slate-100 text-slate-500 px-2 py-0.5 rounded text-[8px] font-bold uppercase">{c.name}</span>)}
                           </div>
                         </td>
-                        <td className="px-6 py-4 text-right text-sm font-bold text-slate-400 border-x border-slate-100/30">{formatCurrency(item.estimated)}</td>
+                        <td className={`px-6 py-4 text-right text-sm font-bold text-slate-400 border-x border-slate-100/30 ${(!includeOptional && item.is_optional) ? 'line-through decoration-slate-300' : ''}`}>{formatCurrency(item.estimated)}</td>
                         <td className={`px-6 py-4 text-right text-sm font-black ${item.real > item.estimated ? 'text-red-500' : 'text-slate-800'}`}>{formatCurrency(item.real)}</td>
                         <td className="px-6 py-4 min-w-[150px]">
                           <div className="flex items-center justify-center gap-2 relative group-actions">
@@ -985,6 +1053,23 @@ export default function Budget() {
                   className="neu-input w-full px-5 py-3.5 rounded-2xl text-slate-800 font-black outline-none"
                   placeholder="$0"
                 />
+              </div>
+              <div className="bg-white/60 rounded-2xl p-3.5 border border-white flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-slate-700">Gasto opcional (prescindible)</p>
+                  <p className="text-[10px] text-slate-400 font-medium leading-snug">
+                    Por defecto no se suma al Estimado ni a Falta por pagar. Se mantiene al importar el mes anterior.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={formData.is_optional}
+                  onClick={() => setFormData({ ...formData, is_optional: !formData.is_optional })}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${formData.is_optional ? 'bg-amber-500' : 'bg-slate-300'}`}
+                >
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${formData.is_optional ? 'translate-x-6' : 'translate-x-1'}`} />
+                </button>
               </div>
              <div className="flex flex-col gap-1.5"><label className="text-[10px] uppercase font-black tracking-widest font-black text-slate-400 ml-1">Notas / Comentario</label><textarea value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})} placeholder="Ej: Este mes salió más caro por..." className="neu-input w-full h-24 px-5 py-3.5 rounded-2xl text-slate-700 font-bold outline-none resize-none bg-transparent" /></div>
               <div className="flex gap-4 mt-4">

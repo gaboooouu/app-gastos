@@ -114,7 +114,13 @@ exports.getBudget = async (req, res) => {
         const reachedGoal = (realAmount >= item.estimated && item.estimated > 0);
         const effectiveStatus = reachedGoal ? 'Pagado' : item.status;
         
-        return { ...item, real: realAmount, status: effectiveStatus, isAutoPaid: reachedGoal };
+        return {
+          ...item,
+          real: realAmount,
+          status: effectiveStatus,
+          isAutoPaid: reachedGoal,
+          is_optional: Boolean(item.is_optional)
+        };
       }));
 
       return plainGroup;
@@ -196,7 +202,7 @@ exports.upsertGroup = async (req, res) => {
 exports.upsertItem = async (req, res) => {
     const t = await sequelize.transaction();
     try {
-      const { id, concept, budget_group_id, estimated, real_manual, status, month, keyword, category_ids, notes } = req.body;
+      const { id, concept, budget_group_id, estimated, real_manual, status, month, keyword, category_ids, notes, is_optional } = req.body;
       
       // Validar que el grupo pertenece al usuario
       const group = await BudgetGroup.findOne({
@@ -216,13 +222,33 @@ exports.upsertItem = async (req, res) => {
           transaction: t
         });
         if (item) {
-          await item.update({ concept, budget_group_id, estimated, real_manual, status, month, keyword, notes }, { transaction: t });
+          await item.update({
+            concept,
+            budget_group_id,
+            estimated,
+            real_manual,
+            status,
+            month,
+            keyword,
+            notes,
+            is_optional: is_optional !== undefined ? Boolean(is_optional) : item.is_optional
+          }, { transaction: t });
         } else {
           await t.rollback();
           return res.status(404).json({ error: 'Item no encontrado o no autorizado.' });
         }
       } else {
-        item = await BudgetItem.create({ concept, budget_group_id, estimated, real_manual, status, month, keyword, notes }, { transaction: t });
+        item = await BudgetItem.create({
+          concept,
+          budget_group_id,
+          estimated,
+          real_manual,
+          status,
+          month,
+          keyword,
+          notes,
+          is_optional: Boolean(is_optional)
+        }, { transaction: t });
       }
   
       if (category_ids) {
@@ -342,6 +368,7 @@ exports.importPreviousMonth = async (req, res) => {
         month: currentMonth,
         keyword: item.keyword,
         notes: item.notes,
+        is_optional: Boolean(item.is_optional),
         budget_group_id: item.budget_group_id
       }, { transaction: t });
 

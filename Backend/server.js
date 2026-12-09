@@ -95,6 +95,7 @@ async function bootServer() {
       await sequelize.query("ALTER TABLE Transactions ADD COLUMN destination_account_id INTEGER;").catch(() => {});
       await sequelize.query("ALTER TABLE BudgetItems ADD COLUMN budget_group_id INTEGER;").catch(() => {});
       await sequelize.query("ALTER TABLE BudgetItems ADD COLUMN notes TEXT;").catch(() => {});
+      await sequelize.query("ALTER TABLE BudgetItems ADD COLUMN is_optional BOOLEAN DEFAULT 0;").catch(() => {});
       
       // Columnas de multi-usuario para bases de datos existentes
       await sequelize.query("ALTER TABLE Accounts ADD COLUMN user_id INTEGER;").catch(() => {});
@@ -109,6 +110,7 @@ async function bootServer() {
     if (sequelize.options.dialect === 'postgres') {
       await sequelize.query('ALTER TABLE "Transactions" ADD COLUMN IF NOT EXISTS "destination_account_id" INTEGER REFERENCES "Accounts"("id") ON DELETE SET NULL;').catch(() => {});
       await sequelize.query(`ALTER TYPE "enum_Transactions_type" ADD VALUE IF NOT EXISTS 'transferencia';`).catch(() => {});
+      await sequelize.query('ALTER TABLE "BudgetItems" ADD COLUMN IF NOT EXISTS "is_optional" BOOLEAN NOT NULL DEFAULT FALSE;').catch(() => {});
     }
 
     console.log('✅ Database synced successfully');

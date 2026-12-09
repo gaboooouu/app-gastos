@@ -84,6 +84,7 @@ Clave/valor por usuario, **unique (key, user_id)**. `value` es TEXT y **siempre 
 | keyword | STRING null | filtro adicional (ILIKE) sobre las descripciones de los movimientos |
 | budget_group_id | INTEGER | requerido. **No hay `user_id`**: la propiedad se valida por el grupo |
 | notes | TEXT null | nota/comentario |
+| is_optional | BOOLEAN | por defecto `false`. Si `true`, marca el gasto como opcional/prescindible (se hereda al importar mes) |
 
 ### BudgetItemCategory
 Tabla puente M:N `budget_item_id` ↔ `category_id`, sin timestamps.
@@ -94,8 +95,8 @@ Tabla puente M:N `budget_item_id` ↔ `category_id`, sin timestamps.
 ## Migraciones / evolución del esquema
 
 - **No hay herramienta de migraciones.** `server.js → bootServer()` ejecuta `sequelize.sync()` (sin `alter`), que solo crea tablas nuevas.
-- En **SQLite**, antes del `sync`, se ejecutan `ALTER TABLE ... ADD COLUMN` con `.catch(() => {})` para columnas añadidas después: `Transactions.budget_month/parent_id/is_split/destination_account_id/user_id`, `BudgetItems.budget_group_id/notes` y `user_id` en Accounts, Categories, BudgetGroups y Settings.
-- En **PostgreSQL**, tras `sequelize.sync()`, se agregan idempotentemente `Transactions.destination_account_id` y el valor `'transferencia'` en `enum_Transactions_type`. Para otros cambios estructurales en PostgreSQL se añaden columnas a mano.
+- En **SQLite**, antes del `sync`, se ejecutan `ALTER TABLE ... ADD COLUMN` con `.catch(() => {})` para columnas añadidas después: `Transactions.budget_month/parent_id/is_split/destination_account_id/user_id`, `BudgetItems.budget_group_id/notes/is_optional` y `user_id` en Accounts, Categories, BudgetGroups y Settings.
+- En **PostgreSQL**, tras `sequelize.sync()`, se agregan idempotentemente `Transactions.destination_account_id`, `BudgetItems.is_optional` y el valor `'transferencia'` en `enum_Transactions_type`. Para otros cambios estructurales en PostgreSQL se añaden columnas a mano.
 
 ## Seed al registrar un usuario (`authController.register`)
 - **8 categorías:** Supermercado, Entretenimiento, Sueldo / Ingreso, Servicios Básicos (fijo), Hogar / Arriendo (fijo), Transporte, Ahorro / Inversiones (ahorro), Otros Gastos. Usan iconos `Fa*` compatibles con el frontend.

@@ -43,7 +43,8 @@ Jerarquía: **BudgetGroup** (por usuario, ordenable, persiste entre meses) → *
 `reachedGoal = real >= estimated && estimated > 0`. Si se cumple, se devuelve `status = 'Pagado'` e `isAutoPaid = true` (no se persiste). Si no, se devuelve el `status` guardado.
 
 ### Otras reglas
-- "Importar del mes anterior" copia la estructura (concepto, estimado, keyword, categorías) con `real_manual = 0` y estado `Pendiente`.
+- "Importar del mes anterior" copia la estructura (concepto, estimado, keyword, notas, marca `is_optional`, categorías) con `real_manual = 0` y estado `Pendiente`.
+- **Ítems opcionales (`is_optional = true`):** los conceptos marcados como gastos opcionales/prescindibles quedan excluidos por defecto de **Estimado**, **Real**, **Diferencia**, subtotales de grupo en móvil y **Falta por pagar** (por ende, también de **Saldo tras pagar**). En `Budget.jsx`, cuando existen ítems opcionales en el mes, el switch global `includeOptional` ("Incluir opcionales", `false` por defecto) permite sumarlos temporalmente para comparar el escenario mínimo vs el completo.
 - El importador con IA **reemplaza** todos los ítems del mes destino.
 - Al borrar un grupo se borran sus ítems de **todos** los meses (el modal lo advierte usando `itemsCount`).
 - El historial de un ítem agrupa por `concept` exacto y `budget_group_id`.
