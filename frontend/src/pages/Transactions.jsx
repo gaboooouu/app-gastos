@@ -167,7 +167,7 @@ export default function Transactions() {
 
   return (
     <div className="max-w-7xl mx-auto pb-20">
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-10">
+      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5 sm:mb-6">
         <div>
           <h1 className="text-3xl font-black text-slate-800 tracking-tight flex items-center gap-3">
             Historial de Transacciones
@@ -196,23 +196,81 @@ export default function Transactions() {
         </div>
       </header>
 
-      {/* Saldo Combinado */}
-      <div className="neu-card rounded-2xl p-6 mb-10 flex items-center gap-6 border border-white/50 animate-in fade-in duration-300">
-        <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center text-primary-dark shrink-0">
-          <span className="material-symbols-outlined text-3xl">account_balance_wallet</span>
-        </div>
-        <div>
-          <p className="text-sm font-bold text-slate-500 uppercase tracking-widest">Saldo Total</p>
-          {isLoading ? (
-            <Skeleton className="h-9 w-48 mt-1" />
-          ) : (
-            <p className="text-3xl font-black text-slate-800 mt-1">{totalBalanceStr}</p>
+      {/* Saldo Combinado + Saldos por Cuenta (Sticky) */}
+      <div className="sticky top-16 lg:top-0 z-30 -mx-4 px-4 pt-2 pb-3 lg:-mx-2 lg:px-2 lg:pt-2 lg:pb-3 mb-5 bg-[#F0F2F5]/95 backdrop-blur-md">
+        <div className="neu-card rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 border border-white/60 shadow-md animate-in fade-in duration-300">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary-dark shrink-0">
+                <span className="material-symbols-outlined text-xl sm:text-2xl">account_balance_wallet</span>
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none">Saldo Total</p>
+                {isLoading ? (
+                  <Skeleton className="h-6 w-36 mt-1" />
+                ) : (
+                  <p className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight leading-tight mt-0.5 truncate">{totalBalanceStr}</p>
+                )}
+              </div>
+            </div>
+
+            {filterAccount !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setFilterAccount('all')}
+                className="px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-primary/15 text-primary-dark hover:bg-primary/25 transition-colors shrink-0 cursor-pointer"
+              >
+                Ver todas
+              </button>
+            )}
+          </div>
+
+          {(isLoading || accounts.length > 0) && (
+            <div className="mt-2.5 pt-2 border-t border-slate-200/60 flex items-center gap-1.5 sm:gap-2 overflow-x-auto sm:flex-wrap hide-scrollbar">
+              {isLoading ? (
+                <>
+                  <Skeleton className="h-7 w-28 rounded-xl shrink-0" />
+                  <Skeleton className="h-7 w-28 rounded-xl shrink-0" />
+                  <Skeleton className="h-7 w-28 rounded-xl shrink-0" />
+                </>
+              ) : (
+                accounts.map(acc => {
+                  const accId = acc.id.toString();
+                  const isSelected = filterAccount === accId;
+                  const balanceNum = Number(acc.balance || 0);
+                  const balanceColor = balanceNum < 0
+                    ? 'text-red-500'
+                    : isSelected
+                      ? 'text-primary-dark'
+                      : 'text-slate-800';
+
+                  return (
+                    <button
+                      key={acc.id}
+                      type="button"
+                      onClick={() => setFilterAccount(prev => (prev === accId ? 'all' : accId))}
+                      title={isSelected ? `Mostrando ${acc.name} (clic para ver todas)` : `Filtrar por ${acc.name}`}
+                      className={`shrink-0 px-2.5 py-1 rounded-xl border transition-all flex items-center gap-1.5 text-[11px] sm:text-xs cursor-pointer ${
+                        isSelected
+                          ? 'bg-primary/15 border-primary/50 text-primary-dark shadow-inner'
+                          : 'bg-white/75 hover:bg-white border-white/80 text-slate-600'
+                      }`}
+                    >
+                      <span className="font-bold truncate max-w-[115px] sm:max-w-[150px]">{acc.name}</span>
+                      <span className={`font-black whitespace-nowrap ${balanceColor}`}>
+                        {formatCLP(balanceNum)}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
           )}
         </div>
       </div>
 
       {/* Control de Búsqueda y Filtros */}
-      <div className="flex flex-col gap-4 mb-8">
+      <div className="flex flex-col gap-4 mb-6">
         <div className="flex flex-col md:flex-row gap-4 items-center">
           <div className="relative flex-1 w-full">
             <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">search</span>
