@@ -197,8 +197,8 @@ export default function Transactions() {
       </header>
 
       {/* Saldo Combinado + Saldos por Cuenta (Sticky) */}
-      <div className="sticky top-16 lg:top-0 z-30 -mx-4 px-4 pt-2 pb-3 lg:-mx-2 lg:px-2 lg:pt-2 lg:pb-3 mb-5 bg-[#F0F2F5]/95 backdrop-blur-md">
-        <div className="neu-card rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 border border-white/60 shadow-md animate-in fade-in duration-300">
+      <div className="sticky top-16 lg:top-0 z-30 -mx-4 px-4 pt-1.5 pb-2.5 lg:-mx-2 lg:px-2 lg:pt-2 lg:pb-3 mb-4 sm:mb-5 bg-[#F0F2F5]/95 backdrop-blur-md">
+        <div className="neu-card rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 border border-white/60 shadow-md animate-in fade-in duration-300">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary-dark shrink-0">

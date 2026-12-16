@@ -52,21 +52,23 @@ function AppContent() {
 
                 <Sidebar isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} />
                 
-                <main className="flex-1 h-screen overflow-y-auto bg-[#F0F2F5] pt-24 px-4 pb-28 lg:p-10 lg:pt-10">
-                  <Routes>
-                    <Route path="/" element={<Dashboard />} />
-                    <Route path="/cuentas" element={<Accounts />} />
-                    <Route path="/transacciones" element={<Transactions />} />
-                    <Route path="/presupuesto" element={<Budget />} />
-                    <Route path="/reportes" element={<Reports />} />
-                    <Route path="/ajustes" element={<Settings />} />
-                    <Route path="/info" element={<Info />} />
-                    <Route path="/admin" element={
-                      <AdminRoute>
-                        <AdminDashboard />
-                      </AdminRoute>
-                    } />
-                  </Routes>
+                <main className="flex-1 h-screen overflow-y-auto bg-[#F0F2F5]">
+                  <div className="pt-24 px-4 pb-28 lg:p-10 lg:pt-10">
+                    <Routes>
+                      <Route path="/" element={<Dashboard />} />
+                      <Route path="/cuentas" element={<Accounts />} />
+                      <Route path="/transacciones" element={<Transactions />} />
+                      <Route path="/presupuesto" element={<Budget />} />
+                      <Route path="/reportes" element={<Reports />} />
+                      <Route path="/ajustes" element={<Settings />} />
+                      <Route path="/info" element={<Info />} />
+                      <Route path="/admin" element={
+                        <AdminRoute>
+                          <AdminDashboard />
+                        </AdminRoute>
+                      } />
+                    </Routes>
+                  </div>
                 </main>
                 
                 <MobileNavbar />
