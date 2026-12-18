@@ -2,6 +2,16 @@ const { Account, Category, Transaction, AiChatMessage, sequelize } = require('..
 const { Op } = require('sequelize');
 const { generateContentWithFallback } = require('../services/geminiService');
 
+// Ajusta el saldo directamente en BD (evita pisar cambios entre herramientas o llamadas concurrentes)
+const applyAccountBalanceDelta = async (accountId, delta, transaction) => {
+  if (!accountId || !Number.isFinite(delta) || delta === 0) return;
+  await Account.increment('balance', {
+    by: delta,
+    where: { id: accountId },
+    transaction
+  });
+};
+
 // Tool 1: registrarTransacciones
 const registrarTransaccionesTool = {
   name: 'registrarTransacciones',
@@ -220,7 +230,8 @@ REGLAS DE OPERACIÓN:
    - Pasa los nuevos valores a corregir dentro del objeto 'modificaciones' (monto, cuenta, categoria, descripcion o fecha).
 
 3. Regla de Aclaración / Confirmación (¡CRÍTICA!):
-   - Para registrar o modificar necesitas: monto, cuenta bancaria (que coincida con una real) y categoría.
+   - Para registrar o modificar necesitas: monto (siempre mayor a 0), cuenta bancaria (que coincida con una real) y categoría.
+   - NUNCA registres una transacción con monto 0 ni inventado: si el usuario olvidó indicar el precio/monto, detén la ejecución, NO llames a 'registrarTransacciones' y pregúntale el monto en texto plano antes de registrar.
    - Si te falta la cuenta bancaria (y el usuario tiene más de una cuenta activa), o si no existe una categoría obvia y adecuada en la lista real de categorías para este movimiento:
      - NO ejecutes la herramienta de registro de transacciones directamente usando una categoría incorrecta.
      - Responde en texto plano de manera amigable explicando que detectaste el movimiento pero que no encuentras una categoría apropiada.
@@ -402,20 +413,26 @@ REGLAS DE OPERACIÓN:
                 cat => cat.name.toLowerCase().trim() === (g.categoria_sugerida || '').toLowerCase().trim()
               );
 
+              const parsedAmount = parseFloat(g.monto);
+              if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+                throw new Error(`Falta indicar un monto mayor a $0 para "${g.descripcion || 'el movimiento'}". Por favor pregúntale al usuario cuánto costó antes de registrarlo.`);
+              }
+              const amountVal = Math.abs(parsedAmount);
+
               const txDate = g.fecha ? new Date(g.fecha + 'T12:00:00') : new Date();
               const txType = g.tipo === 'ingreso' ? 'ingreso' : 'gasto';
               const hasSplits = g.divisiones && g.divisiones.length > 0;
 
               if (hasSplits) {
                 const sumSplits = g.divisiones.reduce((sum, s) => sum + Math.abs(parseFloat(s.monto)), 0);
-                if (Math.abs(sumSplits - Math.abs(parseFloat(g.monto))) > 0.01) {
-                  throw new Error(`La suma de las partes divididas ($${sumSplits}) no coincide con el monto total ($${g.monto}).`);
+                if (Math.abs(sumSplits - amountVal) > 0.01) {
+                  throw new Error(`La suma de las partes divididas ($${sumSplits}) no coincide con el monto total ($${amountVal}).`);
                 }
               }
 
               const newTx = await Transaction.create({
                 account_id: matchedAccount.id,
-                amount: Math.abs(parseFloat(g.monto)),
+                amount: amountVal,
                 date: txDate,
                 original_description: g.descripcion,
                 category_id: matchedCategory ? matchedCategory.id : null,
@@ -425,9 +442,8 @@ REGLAS DE OPERACIÓN:
                 user_id: userId
               }, { transaction: t });
 
-              const balanceOffset = txType === 'gasto' ? -Math.abs(parseFloat(g.monto)) : Math.abs(parseFloat(g.monto));
-              const newBalance = parseFloat(matchedAccount.balance) + balanceOffset;
-              await matchedAccount.update({ balance: newBalance }, { transaction: t });
+              const balanceOffset = txType === 'gasto' ? -amountVal : amountVal;
+              await applyAccountBalanceDelta(matchedAccount.id, balanceOffset, t);
 
               const childTransactionsInfo = [];
               if (hasSplits) {
@@ -497,7 +513,7 @@ REGLAS DE OPERACIÓN:
                     sequelize.where(sequelize.fn('LOWER', sequelize.col('custom_description')), { [Op.like]: `%${descLower}%` })
                   ];
                 }
-                if (criterio_busqueda.monto) {
+                if (criterio_busqueda.monto !== undefined && criterio_busqueda.monto !== null) {
                   whereClause.amount = Math.abs(parseFloat(criterio_busqueda.monto));
                 }
                 if (criterio_busqueda.fecha) {
@@ -523,7 +539,12 @@ REGLAS DE OPERACIÓN:
               throw new Error('No se encontró ninguna transacción que coincida con los criterios indicados.');
             }
 
-            const oldAccount = await Account.findByPk(tx.account_id, { transaction: t });
+            if (tx.type === 'transferencia') {
+              throw new Error('Las transferencias entre cuentas no se pueden modificar desde el chat; edítala desde la sección Transacciones.');
+            }
+
+            const oldAccount = activeAccounts.find(acc => acc.id === tx.account_id)
+              || await Account.findByPk(tx.account_id, { transaction: t });
             if (!oldAccount) {
               throw new Error('La cuenta asociada a la transacción original no fue encontrada.');
             }
@@ -536,26 +557,28 @@ REGLAS DE OPERACIÓN:
               if (!matchedAcc) {
                 throw new Error(`La cuenta bancaria '${modificaciones.cuenta}' no fue encontrada.`);
               }
-              if (matchedAcc.id !== oldAccount.id) {
-                newAccount = await Account.findByPk(matchedAcc.id, { transaction: t });
-              }
+              newAccount = matchedAcc;
             }
 
-            const newAmount = modificaciones.monto !== undefined ? Math.abs(parseFloat(modificaciones.monto)) : parseFloat(tx.amount);
+            let newAmount = Math.abs(parseFloat(tx.amount) || 0);
+            if (modificaciones.monto !== undefined && modificaciones.monto !== null) {
+              const parsedNewAmount = parseFloat(modificaciones.monto);
+              if (!Number.isFinite(parsedNewAmount) || parsedNewAmount <= 0) {
+                throw new Error('El nuevo monto debe ser mayor a $0.');
+              }
+              newAmount = Math.abs(parsedNewAmount);
+            }
 
             if (!tx.parent_id) {
-              const oldBalanceOffset = tx.type === 'gasto' ? parseFloat(tx.amount) : -parseFloat(tx.amount);
-              oldAccount.balance = parseFloat(oldAccount.balance) + oldBalanceOffset;
-
-              const newBalanceOffset = tx.type === 'gasto' ? -newAmount : newAmount;
+              const oldAmountVal = Math.abs(parseFloat(tx.amount) || 0);
+              const revertDelta = tx.type === 'gasto' ? oldAmountVal : -oldAmountVal;
+              const applyDelta = tx.type === 'gasto' ? -newAmount : newAmount;
 
               if (oldAccount.id !== newAccount.id) {
-                await oldAccount.save({ transaction: t });
-                newAccount.balance = parseFloat(newAccount.balance) + newBalanceOffset;
-                await newAccount.save({ transaction: t });
+                await applyAccountBalanceDelta(oldAccount.id, revertDelta, t);
+                await applyAccountBalanceDelta(newAccount.id, applyDelta, t);
               } else {
-                oldAccount.balance = parseFloat(oldAccount.balance) + newBalanceOffset;
-                await oldAccount.save({ transaction: t });
+                await applyAccountBalanceDelta(oldAccount.id, revertDelta + applyDelta, t);
               }
             }
 

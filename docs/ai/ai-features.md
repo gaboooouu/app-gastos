@@ -38,7 +38,7 @@ sequenceDiagram
 - **systemInstruction** (en español) se construye en cada request e inyecta la fecha de hoy (es-CL e ISO) y la lista real de cuentas (con saldo) y categorías (con budget_type) del usuario. Además define estas reglas:
   1. Clasificación semántica a categorías **reales**. Si ninguna encaja, preguntar o proponer crear una (no inventar).
   2. Editar con `modificarTransaccion` (`es_ultimo` para el último movimiento).
-  3. Si falta la cuenta (cuando hay más de una) o la categoría, preguntar en texto y no ejecutar.
+  3. Si falta el monto (nunca usar `$0`), la cuenta (cuando hay más de una) o la categoría, preguntar en texto y no ejecutar.
   4. Si el usuario tiene una sola cuenta, asumirla.
   5. Fechas relativas → `YYYY-MM-DD`.
   6. Registro masivo (array).
@@ -49,8 +49,8 @@ sequenceDiagram
 
 | Tool | Args | Efecto |
 |---|---|---|
-| `registrarTransacciones` | `transacciones[]: {monto, tipo, cuenta_identificada, categoria_sugerida, descripcion, fecha?, divisiones?[{monto, descripcion}]}` | Busca la cuenta por nombre (case-insensitive; si hay una sola cuenta, la usa). Busca la categoría por nombre exacto (si no existe → `null`, se muestra "General"). Crea la Transaction `source='manual'` con fecha `T12:00:00` y ajusta el saldo. Si hay divisiones, crea las hijas con la categoría del padre |
-| `modificarTransaccion` | `transaccion_id?`, `criterio_busqueda?{descripcion, fecha, monto, es_ultimo}`, `modificaciones{monto, categoria, cuenta, descripcion, fecha}` | Busca el movimiento (por id, por criterio con `LOWER(...) LIKE ...` o el último). Reajusta saldos entre la cuenta vieja y la nueva (salvo si es hija de split) y actualiza los campos. ⚠️ `descripcion` sobrescribe `original_description` |
+| `registrarTransacciones` | `transacciones[]: {monto, tipo, cuenta_identificada, categoria_sugerida, descripcion, fecha?, divisiones?[{monto, descripcion}]}` | Exige `monto > 0` (si falta o es `<= 0` hace rollback con `400`). Busca la cuenta por nombre (case-insensitive; si hay una sola cuenta, la usa). Busca la categoría por nombre exacto (si no existe → `null`, se muestra "General"). Crea la Transaction `source='manual'` con fecha `T12:00:00` y ajusta el saldo atómicamente con `Account.increment`. Si hay divisiones, crea las hijas con la categoría del padre |
+| `modificarTransaccion` | `transaccion_id?`, `criterio_busqueda?{descripcion, fecha, monto, es_ultimo}`, `modificaciones{monto, categoria, cuenta, descripcion, fecha}` | Busca el movimiento (por id, por criterio con `LOWER(...) LIKE ...` incluyendo `monto: 0`, o el último). Rechaza modificar `transferencia` y exige nuevo `monto > 0`. Reajusta saldos entre la cuenta vieja y la nueva atómicamente con `Account.increment` (salvo si es hija de split) y actualiza los campos. ⚠️ `descripcion` sobrescribe `original_description` |
 | `crearCategoria` | `nombre, tipo_gasto, icono_sugerido (Fa*), color_sugerido (bg-*-200)` | Crea la categoría si no existe (case-insensitive). Los iconos posibles son los 20 `Fa*` que conoce el frontend |
 
 - Si falla cualquier herramienta, se hace rollback de **todo el lote de esa iteración** y la respuesta es 400. El mensaje de error se muestra como toast.
