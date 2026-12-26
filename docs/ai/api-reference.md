@@ -57,6 +57,7 @@
 | DELETE | `/budget/groups/:id` | — | CASCADE: borra los ítems de todos los meses |
 | POST | `/budget/items` | `{id?, concept, budget_group_id, estimated, real_manual, status, month, keyword, category_ids?, notes}` | Upsert en transacción. Valida que el grupo sea del usuario. `category_ids` se filtra a categorías propias y se aplica con `setCategories` |
 | GET | `/budget/items/history` | `?concept=&budget_group_id=` | `[{month, estimated, real}]` de todos los meses con el mismo concepto y grupo |
+| GET | `/budget/items/:id/transactions` | — | `{item, isManual, summary:{count, totalGastos, totalIngresos, real}, transactions}` con los movimientos exactos que suman al monto `real` del concepto |
 | DELETE | `/budget/items/:id` | — | |
 | POST | `/budget/import` | `{currentMonth, previousMonth}` | Copia los ítems del mes anterior (con sus categorías, keyword y `notes`; `real_manual=0`, `Pendiente`). Evita duplicar ítems existentes en el mes destino y devuelve `{success, importedCount, skippedCount}` |
 | POST | `/budget/analyze-file` | multipart `file` (≤10MB: xlsx/csv/imagen) | Gemini → `{explanation, items:[{grupo, concepto, estimado, real}]}`. No guarda nada |

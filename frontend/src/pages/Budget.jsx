@@ -3,6 +3,7 @@ import apiClient from '../api/axios';
 import toast from 'react-hot-toast';
 import Skeleton from '../components/Skeleton';
 import ItemHistoryModal from '../components/ItemHistoryModal';
+import BudgetItemTransactionsModal from '../components/BudgetItemTransactionsModal';
 import ImportBudgetModal from '../components/ImportBudgetModal';
 import ManageGroupsModal from '../components/ManageGroupsModal';
 import CategoriesModal from '../components/CategoriesModal';
@@ -57,6 +58,7 @@ export default function Budget() {
   const [pickerYear, setPickerYear] = useState(currentMonth.getFullYear());
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [historyItem, setHistoryItem] = useState(null);
+  const [detailItem, setDetailItem] = useState(null);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isManageGroupsOpen, setIsManageGroupsOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -606,9 +608,15 @@ export default function Budget() {
                                 />
                               </div>
                               <div className="flex items-center justify-between text-xs">
-                                <span className={`font-black ${isOver ? 'text-red-500' : 'text-slate-800'}`}>
-                                  Real: {formatCurrency(real)}
-                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailItem({ id: item.id, concept: item.concept, month: item.month })}
+                                  className={`font-black inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 -ml-1.5 hover:bg-primary/10 transition-colors cursor-pointer ${isOver ? 'text-red-500' : 'text-slate-800'}`}
+                                  title="Ver movimientos sumados"
+                                >
+                                  <span>Real: {formatCurrency(real)}</span>
+                                  <span className="material-symbols-outlined text-[14px] text-slate-400">receipt_long</span>
+                                </button>
                                 <span className={`font-bold text-slate-400 ${(!includeOptional && item.is_optional) ? 'line-through decoration-slate-300' : ''}`}>
                                   Est: {formatCurrency(est)}
                                 </span>
@@ -629,6 +637,14 @@ export default function Budget() {
                                 )}
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailItem({ id: item.id, concept: item.concept, month: item.month })}
+                                  className="p-2 rounded-xl text-slate-400 hover:text-primary bg-white/60"
+                                  title="Ver movimientos sumados"
+                                >
+                                  <span className="material-symbols-outlined text-lg">receipt_long</span>
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -782,7 +798,20 @@ export default function Budget() {
                           </div>
                         </td>
                         <td className={`px-6 py-4 text-right text-sm font-bold text-slate-400 border-x border-slate-100/30 ${(!includeOptional && item.is_optional) ? 'line-through decoration-slate-300' : ''}`}>{formatCurrency(item.estimated)}</td>
-                        <td className={`px-6 py-4 text-right text-sm font-black ${item.real > item.estimated ? 'text-red-500' : 'text-slate-800'}`}>{formatCurrency(item.real)}</td>
+                        <td className="px-6 py-4 text-right">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDetailItem({ id: item.id, concept: item.concept, month: item.month });
+                            }}
+                            title="Ver movimientos sumados"
+                            className={`text-sm font-black inline-flex items-center gap-1 px-2 py-1 rounded-xl hover:bg-primary/10 transition-colors cursor-pointer group/real ${item.real > item.estimated ? 'text-red-500' : 'text-slate-800'}`}
+                          >
+                            <span>{formatCurrency(item.real)}</span>
+                            <span className="material-symbols-outlined text-sm text-slate-300 group-hover/real:text-primary-dark transition-colors">receipt_long</span>
+                          </button>
+                        </td>
                         <td className="px-6 py-4 min-w-[150px]">
                           <div className="flex items-center justify-center gap-2 relative group-actions">
                             {/* Botón de Estado Principal */}
@@ -807,6 +836,17 @@ export default function Budget() {
 
                             {/* Iconos de Acción Secundarios */}
                             <div className="flex items-center gap-0.5 ml-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDetailItem({ id: item.id, concept: item.concept, month: item.month });
+                                }}
+                                className="p-1.5 rounded-xl text-slate-300 hover:text-primary hover:bg-slate-100 transition-all"
+                                title="Ver movimientos sumados"
+                              >
+                                <span className="material-symbols-outlined text-lg">receipt_long</span>
+                              </button>
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -1107,6 +1147,14 @@ export default function Budget() {
         }}
         concept={historyItem?.concept}
         budgetGroupId={historyItem?.groupId}
+      />
+
+      <BudgetItemTransactionsModal
+        isOpen={Boolean(detailItem)}
+        onClose={() => setDetailItem(null)}
+        itemId={detailItem?.id}
+        concept={detailItem?.concept}
+        month={detailItem?.month}
       />
 
       <ImportBudgetModal

@@ -17,6 +17,7 @@ router.post('/groups', budgetController.upsertGroup);
 router.delete('/groups/:id', budgetController.deleteGroup);
 router.post('/items', budgetController.upsertItem);
 router.get('/items/history', budgetController.getItemHistory);
+router.get('/items/:id/transactions', budgetController.getItemTransactions);
 router.delete('/items/:id', budgetController.deleteItem);
 router.post('/import', budgetController.importPreviousMonth);
 

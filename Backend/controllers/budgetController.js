@@ -1,4 +1,4 @@
-const { BudgetGroup, BudgetItem, Category, Transaction, sequelize } = require('../models');
+const { Account, BudgetGroup, BudgetItem, Category, Transaction, sequelize } = require('../models');
 const { Op } = require('sequelize');
 
 const normalizeText = (str) =>
@@ -32,56 +32,86 @@ const matchesAnyKeyword = (tx, keywordRegexes) => {
   return keywordRegexes.some((rx) => rx.test(orig) || rx.test(custom));
 };
 
+// Helper para calcular el monto real (y opcionalmente listar los movimientos exactos que lo componen)
+const getItemRealDetails = async (item, userId, { includeRelations = false } = {}) => {
+  if (!item.categories || item.categories.length === 0) {
+    return {
+      realAmount: parseFloat(item.real_manual || 0),
+      isManual: true,
+      totalGastos: 0,
+      totalIngresos: 0,
+      transactions: []
+    };
+  }
+
+  const categoryIds = item.categories.map(c => c.id);
+  const [year, monthNum] = item.month.split('-').map(Number);
+  const startOfMonth = new Date(Date.UTC(year, monthNum - 1, 1, 0, 0, 0, 0));
+  const endOfMonth = new Date(Date.UTC(year, monthNum, 0, 23, 59, 59, 999));
+
+  const monthFilter = {
+    [Op.or]: [
+      { budget_month: item.month },
+      {
+        [Op.and]: [
+          { budget_month: { [Op.or]: [null, ''] } },
+          { date: { [Op.between]: [startOfMonth, endOfMonth] } }
+        ]
+      }
+    ]
+  };
+
+  const whereClause = {
+    user_id: userId, // Aislar transacción por usuario
+    category_id: { [Op.in]: categoryIds },
+    is_split: false, // Ignorar el "padre" de una división
+    type: { [Op.ne]: 'transferencia' },
+    [Op.and]: [monthFilter]
+  };
+
+  const queryOptions = {
+    attributes: includeRelations
+      ? ['id', 'amount', 'date', 'original_description', 'custom_description', 'type', 'budget_month', 'parent_id', 'account_id', 'category_id', 'createdAt']
+      : ['amount', 'type', 'original_description', 'custom_description'],
+    where: whereClause
+  };
+
+  if (includeRelations) {
+    queryOptions.include = [
+      { model: Account, as: 'account', attributes: ['id', 'name'] },
+      { model: Category, as: 'category', attributes: ['id', 'name', 'color'] }
+    ];
+    queryOptions.order = [['date', 'DESC'], ['id', 'DESC']];
+  }
+
+  const transactions = await Transaction.findAll(queryOptions);
+
+  const keywordRegexes = parseKeywords(item.keyword);
+  const matchedTransactions = keywordRegexes.length > 0
+    ? transactions.filter((tx) => matchesAnyKeyword(tx, keywordRegexes))
+    : transactions;
+
+  let totalGastos = 0;
+  let totalIngresos = 0;
+  for (const tx of matchedTransactions) {
+    const val = Math.abs(parseFloat(tx.amount) || 0);
+    if (tx.type === 'ingreso') totalIngresos += val;
+    else totalGastos += val;
+  }
+  const realAmount = totalGastos > 0 ? Math.max(0, totalGastos - totalIngresos) : totalIngresos;
+
+  return {
+    realAmount,
+    isManual: false,
+    totalGastos,
+    totalIngresos,
+    transactions: matchedTransactions
+  };
+};
+
 // Helper para calcular el monto real de un item para un usuario específico
 const calculateRealAmount = async (item, userId) => {
-  let realAmount = 0;
-  if (item.categories && item.categories.length > 0) {
-    const categoryIds = item.categories.map(c => c.id);
-    const [year, monthNum] = item.month.split('-').map(Number);
-    const startOfMonth = new Date(Date.UTC(year, monthNum - 1, 1, 0, 0, 0, 0));
-    const endOfMonth = new Date(Date.UTC(year, monthNum, 0, 23, 59, 59, 999));
-
-    const monthFilter = {
-      [Op.or]: [
-        { budget_month: item.month },
-        {
-          [Op.and]: [
-            { budget_month: { [Op.or]: [null, ''] } },
-            { date: { [Op.between]: [startOfMonth, endOfMonth] } }
-          ]
-        }
-      ]
-    };
-
-    const whereClause = {
-      user_id: userId, // Aislar transacción por usuario
-      category_id: { [Op.in]: categoryIds },
-      is_split: false, // Ignorar el "padre" de una división
-      type: { [Op.ne]: 'transferencia' },
-      [Op.and]: [monthFilter]
-    };
-
-    const transactions = await Transaction.findAll({
-      attributes: ['amount', 'type', 'original_description', 'custom_description'],
-      where: whereClause
-    });
-
-    const keywordRegexes = parseKeywords(item.keyword);
-    const matchedTransactions = keywordRegexes.length > 0
-      ? transactions.filter((tx) => matchesAnyKeyword(tx, keywordRegexes))
-      : transactions;
-
-    let totalGastos = 0;
-    let totalIngresos = 0;
-    for (const tx of matchedTransactions) {
-      const val = Math.abs(parseFloat(tx.amount) || 0);
-      if (tx.type === 'ingreso') totalIngresos += val;
-      else totalGastos += val;
-    }
-    realAmount = totalGastos > 0 ? Math.max(0, totalGastos - totalIngresos) : totalIngresos;
-  } else {
-    realAmount = item.real_manual || 0;
-  }
+  const { realAmount } = await getItemRealDetails(item, userId);
   return realAmount;
 };
 
@@ -166,6 +196,69 @@ exports.getItemHistory = async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Error al obtener el historial' });
+  }
+};
+
+// Obtener los movimientos exactos que suman al monto real de un item
+exports.getItemTransactions = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const item = await BudgetItem.findOne({
+      where: { id },
+      include: [
+        {
+          model: BudgetGroup,
+          as: 'group',
+          where: { user_id: req.user.id },
+          attributes: ['id', 'name', 'color', 'textColor']
+        },
+        {
+          model: Category,
+          as: 'categories',
+          attributes: ['id', 'name']
+        }
+      ]
+    });
+
+    if (!item) {
+      return res.status(404).json({ error: 'Concepto de presupuesto no encontrado o no autorizado' });
+    }
+
+    const plainItem = item.get({ plain: true });
+    const {
+      realAmount,
+      isManual,
+      totalGastos,
+      totalIngresos,
+      transactions
+    } = await getItemRealDetails(plainItem, req.user.id, { includeRelations: true });
+
+    res.json({
+      item: {
+        id: plainItem.id,
+        concept: plainItem.concept,
+        month: plainItem.month,
+        estimated: parseFloat(plainItem.estimated || 0),
+        real: realAmount,
+        real_manual: parseFloat(plainItem.real_manual || 0),
+        keyword: plainItem.keyword || null,
+        is_optional: Boolean(plainItem.is_optional),
+        group: plainItem.group || null,
+        categories: plainItem.categories || []
+      },
+      isManual,
+      summary: {
+        count: transactions.length,
+        totalGastos,
+        totalIngresos,
+        real: realAmount
+      },
+      transactions
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Error al obtener los movimientos del concepto' });
   }
 };
 
